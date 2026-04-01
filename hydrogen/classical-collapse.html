@@ -1,0 +1,388 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Classical Electron Spiral Collapse</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{background:#0a0e17;color:#e2e8f0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',system-ui,sans-serif;display:flex;justify-content:center;align-items:flex-start;min-height:100vh;padding:16px 12px}
+#app{max-width:780px;width:100%}
+.header{margin-bottom:10px}
+h1{font-size:1.2rem;font-weight:600;color:#e2e8f0;letter-spacing:-0.02em}
+.subtitle{font-size:0.78rem;color:#94a3b8;margin-top:2px;line-height:1.4}
+#canvas-wrap{position:relative;width:100%;aspect-ratio:16/9;background:#0a0e17;border:1px solid rgba(148,163,184,0.1);border-radius:8px;overflow:hidden}
+canvas{width:100%;height:100%;display:block}
+.ov{position:absolute;background:rgba(10,14,23,0.82);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid rgba(148,163,184,0.1);border-radius:6px;padding:8px 12px;font-size:0.72rem;pointer-events:none}
+#pnl-timer{top:10px;right:10px;min-width:120px}
+#pnl-energy{top:10px;left:10px;min-width:135px}
+#pnl-mode{bottom:10px;left:10px;padding:5px 10px;font-size:0.7rem}
+.sl{color:#94a3b8;font-size:0.65rem;text-transform:uppercase;letter-spacing:0.6px;margin-bottom:1px}
+.sv{color:#e2e8f0;font-size:0.95rem;font-weight:600;font-variant-numeric:tabular-nums}
+.sv.em{color:#34d399}
+.sv.pk{color:#f472b6}
+.ebar{width:100%;height:4px;background:rgba(148,163,184,0.12);border-radius:2px;margin:3px 0 6px;overflow:hidden}
+.ebar-f{height:100%;border-radius:2px;transition:width 0.15s}
+#msg{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);text-align:center;opacity:0;transition:opacity 0.6s;pointer-events:none;z-index:10}
+#msg.vis{opacity:1;pointer-events:auto}
+#msg h2{color:#f87171;font-size:1.3rem;margin-bottom:4px;font-weight:700}
+#msg p{color:#94a3b8;font-size:0.8rem;line-height:1.5;max-width:340px}
+#msg .mbtn{margin-top:10px;display:inline-block;background:rgba(52,211,153,0.15);border:1px solid rgba(52,211,153,0.4);color:#34d399;padding:7px 18px;border-radius:5px;cursor:pointer;font-size:0.78rem;font-family:inherit;transition:all 0.2s}
+#msg .mbtn:hover{background:rgba(52,211,153,0.28)}
+#ctrls{margin-top:10px;background:rgba(15,23,42,0.5);border:1px solid rgba(148,163,184,0.1);border-radius:8px;padding:12px 16px}
+.crow{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.crow+.crow{margin-top:8px}
+.btn{background:rgba(52,211,153,0.1);border:1px solid rgba(52,211,153,0.25);color:#34d399;padding:5px 13px;border-radius:5px;cursor:pointer;font-size:0.75rem;font-family:inherit;transition:all 0.2s;white-space:nowrap}
+.btn:hover{background:rgba(52,211,153,0.2)}
+.btn.act{background:rgba(52,211,153,0.22);border-color:#34d399}
+.btn.rst{color:#94a3b8;border-color:rgba(148,163,184,0.2);background:rgba(148,163,184,0.06)}
+.btn.rst:hover{background:rgba(148,163,184,0.12)}
+.sep{flex:0 0 1px;height:22px;background:rgba(148,163,184,0.12);margin:0 4px}
+label{color:#94a3b8;font-size:0.72rem;white-space:nowrap;display:flex;align-items:center;gap:6px}
+label span{color:#e2e8f0;font-weight:600;min-width:42px;text-align:right;font-variant-numeric:tabular-nums}
+input[type=range]{-webkit-appearance:none;width:100px;height:3px;background:rgba(148,163,184,0.18);border-radius:2px;outline:none;flex-shrink:1}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:13px;height:13px;background:#34d399;border-radius:50%;cursor:pointer;box-shadow:0 0 6px rgba(52,211,153,0.3)}
+.sinfo{font-size:0.72rem;color:#94a3b8}
+.sinfo b{color:#e2e8f0;font-weight:600}
+</style>
+</head>
+<body>
+<div id="app">
+<div class="header">
+<h1>Classical Electron Spiral Collapse</h1>
+<p class="subtitle">An accelerating classical electron radiates energy (Larmor radiation), causing its orbit to decay and spiral into the nucleus.</p>
+</div>
+<div id="canvas-wrap">
+<canvas id="c"></canvas>
+<div class="ov" id="pnl-timer">
+<div class="sl">Time Remaining</div>
+<div class="sv em" id="d-timer">16.00 ps</div>
+<div class="sl" style="margin-top:5px">Orbit Radius</div>
+<div class="sv" id="d-radius">1.00 a₀</div>
+<div class="sl" style="margin-top:5px">Electron Speed</div>
+<div class="sv" id="d-speed">0.73% c</div>
+</div>
+<div class="ov" id="pnl-energy">
+<div class="sl">Total Energy</div>
+<div class="sv" id="d-energy">−13.6 eV</div>
+<div class="ebar"><div class="ebar-f" id="bar-e" style="width:100%;background:#34d399"></div></div>
+<div class="sl">Energy Radiated</div>
+<div class="sv pk" id="d-rad">0.0 eV</div>
+<div class="ebar"><div class="ebar-f" id="bar-r" style="width:0%;background:#f472b6"></div></div>
+<div class="sl" style="margin-top:4px">Orbits Completed</div>
+<div class="sv" id="d-orbits">0</div>
+</div>
+<div class="ov" id="pnl-mode">MODE: <span id="d-mode" style="color:#60a5fa;font-weight:600">CLASSICAL</span></div>
+<div id="msg">
+<h2>⚠ Classical Physics Fails!</h2>
+<p>The electron collapsed into the nucleus in ~<span id="msg-time">16</span> ps.<br>This catastrophe doesn't occur in nature — quantum mechanics provides stability.</p>
+<button class="mbtn" onclick="switchToQuantum()">⚛ Switch to Quantum View</button>
+</div>
+</div>
+<div id="ctrls">
+<div class="crow">
+<button class="btn" id="btn-play" onclick="togglePlay()">▶ Play</button>
+<button class="btn rst" onclick="resetSim()">↺ Reset</button>
+<div class="sep"></div>
+<button class="btn" id="btn-q" onclick="toggleQuantum()">⚛ Quantum View</button>
+<div class="sep"></div>
+<label>Speed <span id="l-spd">1×</span></label>
+<input type="range" id="s-spd" min="0" max="3" step="0.01" value="0" oninput="onSpeed()">
+</div>
+<div class="crow">
+<label>Initial Radius <span id="l-rad">1.0 a₀</span></label>
+<input type="range" id="s-rad" min="0.3" max="3" step="0.01" value="1" oninput="onRadius()">
+<div class="sep"></div>
+<span class="sinfo">Collapse time: <b id="l-ct">16.0 ps</b></span>
+<div class="sep"></div>
+<span class="sinfo">T ∝ r₀³</span>
+</div>
+</div>
+</div>
+<script>
+const canvas=document.getElementById('c');
+const ctx=canvas.getContext('2d');
+let W,H,dpr;
+function resize(){
+const wrap=document.getElementById('canvas-wrap');
+const r=wrap.getBoundingClientRect();
+dpr=window.devicePixelRatio||1;
+W=r.width;H=r.height;
+canvas.width=W*dpr;canvas.height=H*dpr;
+ctx.setTransform(dpr,0,0,dpr,0,0);
+}
+resize();
+window.addEventListener('resize',resize);
+
+let tau=0,angle=0,playing=false,speedMul=1,r0Factor=1,qMode=false,collapsed=false,lastT=null,qTime=0;
+const ANIM_DUR=10;
+const BASE_ORBITS=30;
+let wavefronts=[],lastWaveTau=-1;
+
+let qDots=[];
+function genQDots(){
+qDots=[];
+for(let i=0;i<2500;i++){
+let rn;
+do{rn=Math.random()*5.5;const p=4*rn*rn*Math.exp(-2*rn);if(Math.random()<p/0.55){break;}}while(true);
+qDots.push({rn:rn,a:Math.random()*Math.PI*2,ph:Math.random()*Math.PI*2,sp:0.15+Math.random()*0.25});
+}}
+genQDots();
+
+function getR(){return Math.pow(Math.max(0,1-tau),1/3);}
+function getAngle(){const n=BASE_ORBITS*r0Factor;return n*2*Math.PI*(1-Math.sqrt(Math.max(0,1-tau)));}
+function collapseT(){return 16*Math.pow(r0Factor,3);}
+function dispR(){return Math.min(W,H)*0.28;}
+
+function onSpeed(){
+const v=parseFloat(document.getElementById('s-spd').value);
+speedMul=Math.pow(10,v);
+let s;if(speedMul<10)s=speedMul.toFixed(1)+'×';else s=Math.round(speedMul)+'×';
+document.getElementById('l-spd').textContent=s;}
+
+function onRadius(){
+r0Factor=parseFloat(document.getElementById('s-rad').value);
+document.getElementById('l-rad').textContent=r0Factor.toFixed(1)+' a₀';
+document.getElementById('l-ct').textContent=collapseT().toFixed(1)+' ps';
+if(!playing&&tau===0)updateStats();}
+
+function togglePlay(){
+if(collapsed&&!qMode)return;
+playing=!playing;
+document.getElementById('btn-play').textContent=playing?'⏸ Pause':'▶ Play';
+if(playing)lastT=performance.now();}
+
+function resetSim(){
+tau=0;angle=0;playing=false;collapsed=false;qMode=false;lastT=null;qTime=0;
+wavefronts=[];lastWaveTau=-1;
+document.getElementById('btn-play').textContent='▶ Play';
+document.getElementById('btn-q').classList.remove('act');
+document.getElementById('msg').classList.remove('vis');
+document.getElementById('d-mode').textContent='CLASSICAL';
+document.getElementById('d-mode').style.color='#60a5fa';}
+
+function toggleQuantum(){
+qMode=!qMode;
+document.getElementById('btn-q').classList.toggle('act');
+if(qMode){collapsed=false;document.getElementById('msg').classList.remove('vis');genQDots();
+document.getElementById('d-mode').textContent='QUANTUM';
+document.getElementById('d-mode').style.color='#34d399';
+}else{
+document.getElementById('d-mode').textContent='CLASSICAL';
+document.getElementById('d-mode').style.color='#60a5fa';
+}}
+
+function switchToQuantum(){
+qMode=true;collapsed=false;qTime=0;
+document.getElementById('btn-q').classList.add('act');
+document.getElementById('msg').classList.remove('vis');
+document.getElementById('d-mode').textContent='QUANTUM';
+document.getElementById('d-mode').style.color='#34d399';
+playing=true;lastT=performance.now();
+document.getElementById('btn-play').textContent='⏸ Pause';
+genQDots();}
+
+function updateStats(){
+const rFrac=getR();
+const rAbs=rFrac*r0Factor;
+const ct=collapseT();
+const rem=ct*(1-tau);
+document.getElementById('d-timer').textContent=qMode?'∞ (stable)':(collapsed?'0.00 ps':rem.toFixed(2)+' ps');
+document.getElementById('d-radius').textContent=qMode?r0Factor.toFixed(2)+' a₀ (avg)':(rAbs<0.01?'≈ 0 a₀':rAbs.toFixed(2)+' a₀');
+const E=rAbs>0.01?-13.6/rAbs:-9999;
+const E0=-13.6/r0Factor;
+document.getElementById('d-energy').textContent=qMode?'−13.6 eV':(collapsed?'−∞':'−'+(Math.abs(E)).toFixed(1)+' eV');
+const radE=collapsed?9999:Math.abs(E-E0);
+document.getElementById('d-rad').textContent=qMode?'0.0 eV':(collapsed?'→ ∞':radE.toFixed(1)+' eV');
+const eFrac=collapsed?0:Math.max(0.02,rFrac);
+document.getElementById('bar-e').style.width=(qMode?100:eFrac*100)+'%';
+const rFr=collapsed?100:Math.min(100,(1-rFrac)*100);
+document.getElementById('bar-r').style.width=(qMode?0:rFr)+'%';
+const alpha=1/137;
+const spd=rAbs>0.01?alpha/Math.sqrt(rAbs)*100:99;
+document.getElementById('d-speed').textContent=qMode?'~0.73% c':(collapsed?'≈ c':spd.toFixed(2)+'% c');
+const orbCount=Math.floor(getAngle()/(2*Math.PI));
+document.getElementById('d-orbits').textContent=qMode?'—':orbCount.toLocaleString();}
+
+function drawGrid(){
+ctx.strokeStyle='rgba(148,163,184,0.04)';
+ctx.lineWidth=0.5;
+const g=50;
+for(let x=W/2%g;x<W;x+=g){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,H);ctx.stroke();}
+for(let y=H/2%g;y<H;y+=g){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(W,y);ctx.stroke();}}
+
+function drawOrbitRef(cx,cy,dr){
+const r=dr*r0Factor;
+ctx.beginPath();ctx.arc(cx,cy,r,0,Math.PI*2);
+ctx.strokeStyle='rgba(148,163,184,0.1)';
+ctx.setLineDash([4,4]);ctx.lineWidth=0.8;ctx.stroke();ctx.setLineDash([]);
+ctx.fillStyle='rgba(148,163,184,0.2)';ctx.font='10px sans-serif';
+ctx.fillText(r0Factor.toFixed(1)+'a₀',cx+r+5,cy-4);}
+
+function drawNucleus(x,y){
+const g=ctx.createRadialGradient(x,y,0,x,y,25);
+g.addColorStop(0,'rgba(248,113,113,0.35)');g.addColorStop(0.4,'rgba(248,113,113,0.08)');g.addColorStop(1,'rgba(248,113,113,0)');
+ctx.fillStyle=g;ctx.beginPath();ctx.arc(x,y,25,0,Math.PI*2);ctx.fill();
+ctx.beginPath();ctx.arc(x,y,4.5,0,Math.PI*2);ctx.fillStyle='#f87171';ctx.fill();
+ctx.beginPath();ctx.arc(x,y,2,0,Math.PI*2);ctx.fillStyle='#fecaca';ctx.fill();
+ctx.fillStyle='rgba(148,163,184,0.35)';ctx.font='9px sans-serif';ctx.fillText('p⁺',x+8,y+3);}
+
+function drawElectron(x,y){
+const g=ctx.createRadialGradient(x,y,0,x,y,20);
+g.addColorStop(0,'rgba(96,165,250,0.55)');g.addColorStop(0.4,'rgba(96,165,250,0.12)');g.addColorStop(1,'rgba(96,165,250,0)');
+ctx.fillStyle=g;ctx.beginPath();ctx.arc(x,y,20,0,Math.PI*2);ctx.fill();
+ctx.beginPath();ctx.arc(x,y,4,0,Math.PI*2);ctx.fillStyle='#60a5fa';ctx.fill();
+ctx.beginPath();ctx.arc(x,y,1.8,0,Math.PI*2);ctx.fillStyle='#dbeafe';ctx.fill();}
+
+function drawTrail(cx,cy,dr){
+const n=200;
+const tLen=Math.min(tau,0.25);
+if(tLen<0.001)return;
+const totalOrbs=BASE_ORBITS*r0Factor;
+for(let i=1;i<n;i++){
+const f0=(i-1)/n,f1=i/n;
+const t0=tau-tLen*(1-f0),t1=tau-tLen*(1-f1);
+if(t0<0)continue;
+const r_0=Math.pow(1-t0,1/3)*dr*r0Factor;
+const a_0=totalOrbs*2*Math.PI*(1-Math.sqrt(1-t0));
+const r_1=Math.pow(1-t1,1/3)*dr*r0Factor;
+const a_1=totalOrbs*2*Math.PI*(1-Math.sqrt(1-t1));
+const x0=cx+r_0*Math.cos(a_0),y0=cy+r_0*Math.sin(a_0);
+const x1=cx+r_1*Math.cos(a_1),y1=cy+r_1*Math.sin(a_1);
+const al=f1*0.5;
+ctx.beginPath();ctx.moveTo(x0,y0);ctx.lineTo(x1,y1);
+ctx.strokeStyle='rgba(96,165,250,'+al+')';ctx.lineWidth=2;ctx.stroke();
+}}
+
+function drawWavefronts(){
+for(const w of wavefronts){
+ctx.beginPath();ctx.arc(w.x,w.y,w.r,0,Math.PI*2);
+ctx.strokeStyle='rgba(244,114,182,'+w.op*0.25+')';
+ctx.lineWidth=0.8;ctx.stroke();}}
+
+function drawQuantum(cx,cy,dr,t){
+for(const d of qDots){
+const r=d.rn*dr*0.85;
+const a=d.a+t*d.sp;
+const x=cx+r*Math.cos(a);
+const y=cy+r*Math.sin(a);
+const op=Math.min(0.45,0.35*Math.exp(-d.rn*0.4));
+const sz=1.2+0.6*Math.sin(t*2+d.ph);
+ctx.beginPath();ctx.arc(x,y,sz,0,Math.PI*2);
+ctx.fillStyle='rgba(52,211,153,'+op+')';ctx.fill();}
+ctx.fillStyle='rgba(52,211,153,0.5)';ctx.font='11px sans-serif';ctx.textAlign='center';
+ctx.fillText('1s orbital — stable probability cloud',cx,cy+dr*r0Factor+28);
+ctx.textAlign='left';}
+
+function drawGraph(cx,cy){
+const gw=150,gh=65;
+const gx=W-gw-16,gy=H-gh-14;
+ctx.fillStyle='rgba(10,14,23,0.78)';
+const p=8;
+const rr=6;
+ctx.beginPath();
+ctx.roundRect(gx-p,gy-18,gw+p*2,gh+26,rr);
+ctx.fill();
+ctx.strokeStyle='rgba(148,163,184,0.1)';ctx.lineWidth=0.5;
+ctx.beginPath();ctx.roundRect(gx-p,gy-18,gw+p*2,gh+26,rr);ctx.stroke();
+ctx.fillStyle='#94a3b8';ctx.font='9px sans-serif';
+ctx.fillText('r(t) / r₀',gx,gy-6);
+ctx.strokeStyle='rgba(148,163,184,0.15)';ctx.lineWidth=0.5;
+ctx.beginPath();ctx.moveTo(gx,gy);ctx.lineTo(gx,gy+gh);ctx.lineTo(gx+gw,gy+gh);ctx.stroke();
+ctx.fillStyle='rgba(148,163,184,0.25)';ctx.font='8px sans-serif';
+ctx.fillText('0',gx-8,gy+gh+3);ctx.fillText('T',gx+gw-3,gy+gh+10);ctx.fillText('1',gx-8,gy+4);
+ctx.beginPath();
+for(let i=0;i<=gw;i++){
+const tn=i/gw;
+const rv=Math.pow(Math.max(0,1-tn),1/3);
+const x=gx+i,y=gy+gh*(1-rv);
+i===0?ctx.moveTo(x,y):ctx.lineTo(x,y);}
+ctx.strokeStyle='rgba(52,211,153,0.5)';ctx.lineWidth=1.5;ctx.stroke();
+if(!qMode){
+const px=gx+tau*gw;
+const py=gy+gh*(1-getR());
+ctx.beginPath();ctx.arc(px,py,3.5,0,Math.PI*2);ctx.fillStyle='#60a5fa';ctx.fill();
+ctx.beginPath();ctx.moveTo(px,gy);ctx.lineTo(px,gy+gh);
+ctx.strokeStyle='rgba(96,165,250,0.2)';ctx.lineWidth=0.5;ctx.stroke();}}
+
+function frame(ts){
+requestAnimationFrame(frame);
+resize();
+const cx=W/2,cy=H/2;
+const dr=dispR();
+
+if(playing&&lastT!==null){
+const now=performance.now();
+const dt=(now-lastT)/1000;
+lastT=now;
+if(qMode){qTime+=dt;}
+else if(!collapsed){
+const dtN=(dt*speedMul)/ANIM_DUR;
+tau=Math.min(tau+dtN,0.9999);
+angle=getAngle();
+const rNow=getR()*dr*r0Factor;
+const ex=cx+rNow*Math.cos(angle);
+const ey=cy+rNow*Math.sin(angle);
+if(tau-lastWaveTau>0.012){lastWaveTau=tau;wavefronts.push({x:ex,y:ey,r:0,op:0.5});}
+if(wavefronts.length>60)wavefronts.splice(0,wavefronts.length-60);
+if(tau>=0.999){collapsed=true;playing=false;
+document.getElementById('btn-play').textContent='▶ Play';
+document.getElementById('msg').classList.add('vis');
+document.getElementById('msg-time').textContent=collapseT().toFixed(1);
+}}}
+
+for(let i=wavefronts.length-1;i>=0;i--){
+wavefronts[i].r+=1.8;
+wavefronts[i].op-=0.005;
+if(wavefronts[i].op<=0)wavefronts.splice(i,1);}
+
+ctx.fillStyle='#0a0e17';ctx.fillRect(0,0,W,H);
+drawGrid();
+
+if(qMode){
+drawNucleus(cx,cy);
+drawQuantum(cx,cy,dr,qTime);
+}else{
+drawOrbitRef(cx,cy,dr);
+drawWavefronts();
+drawTrail(cx,cy,dr);
+drawNucleus(cx,cy);
+if(!collapsed){
+const rNow=getR()*dr*r0Factor;
+const a=getAngle();
+const ex=cx+rNow*Math.cos(a);
+const ey=cy+rNow*Math.sin(a);
+if(rNow>2){
+ctx.beginPath();ctx.moveTo(cx,cy);ctx.lineTo(ex,ey);
+ctx.strokeStyle='rgba(148,163,184,0.08)';ctx.lineWidth=0.5;ctx.setLineDash([3,3]);ctx.stroke();ctx.setLineDash([]);}
+drawElectron(ex,ey);
+}else{
+const g=ctx.createRadialGradient(cx,cy,0,cx,cy,30);
+g.addColorStop(0,'rgba(248,113,113,0.4)');g.addColorStop(0.5,'rgba(244,114,182,0.15)');g.addColorStop(1,'rgba(244,114,182,0)');
+ctx.fillStyle=g;ctx.beginPath();ctx.arc(cx,cy,30,0,Math.PI*2);ctx.fill();
+}}
+
+drawGraph(cx,cy);
+updateStats();
+}
+
+if(!ctx.roundRect){
+CanvasRenderingContext2D.prototype.roundRect=function(x,y,w,h,r){
+if(typeof r==='number')r=[r];
+const tl=r[0]||0;
+this.moveTo(x+tl,y);
+this.lineTo(x+w-tl,y);
+this.quadraticCurveTo(x+w,y,x+w,y+tl);
+this.lineTo(x+w,y+h-tl);
+this.quadraticCurveTo(x+w,y+h,x+w-tl,y+h);
+this.lineTo(x+tl,y+h);
+this.quadraticCurveTo(x,y+h,x,y+h-tl);
+this.lineTo(x,y+tl);
+this.quadraticCurveTo(x,y,x+tl,y);
+this.closePath();
+};}
+
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

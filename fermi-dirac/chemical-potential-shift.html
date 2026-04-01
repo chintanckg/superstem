@@ -1,0 +1,576 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Chemical Potential vs Temperature</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{background:#0a0e17;color:#e2e8f0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',system-ui,sans-serif;display:flex;justify-content:center;align-items:center;min-height:100vh;padding:12px}
+.container{max-width:720px;width:100%}
+.header{text-align:center;margin-bottom:12px}
+.header h1{font-size:17px;font-weight:600;color:#e2e8f0;letter-spacing:.3px}
+.header .subtitle{font-size:11.5px;color:#94a3b8;margin-top:3px;font-style:italic}
+.toggle-row{display:flex;justify-content:center;gap:4px;margin-bottom:12px}
+.toggle-btn{background:#1e293b;border:1px solid #334155;color:#94a3b8;padding:6px 16px;font-size:11.5px;cursor:pointer;border-radius:6px;transition:all .3s;font-family:inherit}
+.toggle-btn.active{background:rgba(52,211,153,.12);border-color:#34d399;color:#34d399}
+.toggle-btn:hover:not(.active){background:#283548;color:#cbd5e1}
+.plots{display:flex;gap:8px;margin-bottom:12px}
+.plot-wrap{flex:1;position:relative;background:#0f1623;border:1px solid #1e293b;border-radius:8px;overflow:hidden}
+.plot-wrap canvas{display:block;width:100%;height:100%}
+.controls{background:#0f1623;border:1px solid #1e293b;border-radius:8px;padding:12px 16px;margin-bottom:10px}
+.slider-row{display:flex;align-items:center;gap:12px}
+.slider-row label{font-size:11px;color:#94a3b8;white-space:nowrap;min-width:36px}
+.slider-row input[type=range]{flex:1;-webkit-appearance:none;appearance:none;height:6px;background:#1e293b;border-radius:3px;outline:none}
+.slider-row input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:16px;height:16px;border-radius:50%;background:#34d399;cursor:pointer;box-shadow:0 0 8px rgba(52,211,153,.4)}
+.slider-row input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;background:#34d399;cursor:pointer;border:none}
+.slider-val{font-size:12px;color:#34d399;font-variant-numeric:tabular-nums;min-width:50px;text-align:right;font-weight:500}
+.readouts{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:6px 16px;background:#0f1623;border:1px solid #1e293b;border-radius:8px;padding:10px 16px}
+.readout{display:flex;justify-content:space-between;align-items:baseline;font-size:11px}
+.readout .label{color:#64748b}
+.readout .value{color:#e2e8f0;font-variant-numeric:tabular-nums;font-weight:500}
+.readout .value.emerald{color:#34d399}
+.readout .value.amber{color:#d4a853}
+.readout .value.rose{color:#f472b6}
+.readout .value.blue{color:#60a5fa}
+.legend-row{display:flex;justify-content:center;gap:16px;margin-top:8px;margin-bottom:2px}
+.legend-item{display:flex;align-items:center;gap:5px;font-size:10px;color:#94a3b8}
+.legend-swatch{width:16px;height:3px;border-radius:2px}
+</style>
+</head>
+<body>
+<div class="container">
+  <div class="header">
+    <h1>Chemical Potential μ(T) vs Temperature</h1>
+    <div class="subtitle">Sommerfeld expansion: μ(T) ≈ E<sub>F</sub>[1 − (π²/12)(T/T<sub>F</sub>)²]</div>
+  </div>
+  <div class="toggle-row">
+    <button class="toggle-btn active" id="btnMetal" onclick="setRegime('metal')">Metal (Cu, E<sub>F</sub>=7 eV)</button>
+    <button class="toggle-btn" id="btnSemi" onclick="setRegime('semi')">Semiconductor (E<sub>F</sub>=0.5 eV)</button>
+  </div>
+  <div class="plots">
+    <div class="plot-wrap"><canvas id="cvLeft"></canvas></div>
+    <div class="plot-wrap"><canvas id="cvRight"></canvas></div>
+  </div>
+  <div class="legend-row">
+    <div class="legend-item"><div class="legend-swatch" style="background:#34d399"></div>Exact μ(T)</div>
+    <div class="legend-item"><div class="legend-swatch" style="background:#60a5fa"></div>Sommerfeld approx.</div>
+    <div class="legend-item"><div class="legend-swatch" style="background:#d4a853;height:2px;border-top:1px dashed #d4a853"></div>E<sub>F</sub></div>
+  </div>
+  <div class="controls">
+    <div class="slider-row">
+      <label>T / T<sub>F</sub></label>
+      <input type="range" id="sliderT" min="0" max="500" value="40">
+      <span class="slider-val" id="valT">0.040</span>
+    </div>
+  </div>
+  <div class="readouts">
+    <div class="readout"><span class="label">μ(T)</span><span class="value emerald" id="rdMu">-</span></div>
+    <div class="readout"><span class="label">E<sub>F</sub></span><span class="value amber" id="rdEF">-</span></div>
+    <div class="readout"><span class="label">E<sub>F</sub> − μ(T)</span><span class="value rose" id="rdGap">-</span></div>
+    <div class="readout"><span class="label">|E<sub>F</sub>−μ| / k<sub>B</sub>T</span><span class="value blue" id="rdRatio">-</span></div>
+    <div class="readout"><span class="label">T (actual)</span><span class="value" id="rdTactual">-</span></div>
+    <div class="readout"><span class="label">T<sub>F</sub></span><span class="value" id="rdTF">-</span></div>
+  </div>
+</div>
+<script>
+(function(){
+  const kB = 8.617e-5; // eV/K
+
+  const regimes = {
+    metal: { name:'Metal (Cu)', EF:7.0, get TF(){ return this.EF/kB; } },
+    semi:  { name:'Semiconductor', EF:0.5, get TF(){ return this.EF/kB; } }
+  };
+
+  let regime = 'metal';
+  let targetT = 0.04;
+  let dispT = 0.04;
+  let animTime = 0;
+
+  // Precompute exact mu table
+  const TABLE_N = 300;
+  const T_MAX = 0.5;
+  let exactTable = null;
+
+  function computeExactMu(tOverTF){
+    if(tOverTF < 1e-12) return 1.0;
+    var kt = tOverTF;
+    var target = 2.0/3.0;
+    function integ(mu){
+      var steps=800, xMax=Math.max(3,mu+25*kt), dx=xMax/steps, s=0;
+      for(var j=0;j<=steps;j++){
+        var x=j*dx, arg=(x-mu)/kt, f;
+        if(arg>40)f=0; else if(arg<-40)f=1; else f=1/(Math.exp(arg)+1);
+        var w=(j===0||j===steps)?0.5:1;
+        s+=w*Math.sqrt(x)*f*dx;
+      }
+      return s;
+    }
+    var lo=-1, hi=1.5;
+    for(var i=0;i<60;i++){var mid=(lo+hi)/2; if(integ(mid)>target)hi=mid; else lo=mid;}
+    return (lo+hi)/2;
+  }
+
+  function buildTable(){
+    exactTable = new Float64Array(TABLE_N+1);
+    for(var i=0;i<=TABLE_N;i++){
+      exactTable[i] = computeExactMu((i/TABLE_N)*T_MAX);
+    }
+  }
+
+  function getExactMu(t){
+    if(!exactTable) return sommerfeld(t);
+    var idx = (t/T_MAX)*TABLE_N;
+    var i = Math.floor(idx), f = idx-i;
+    if(i>=TABLE_N) return exactTable[TABLE_N];
+    if(i<0) return exactTable[0];
+    return exactTable[i]*(1-f)+exactTable[i+1]*f;
+  }
+
+  function sommerfeld(t){
+    return 1 - (Math.PI*Math.PI/12)*t*t;
+  }
+
+  function fermiDirac(eOverEF, muOverEF, tOverTF){
+    if(tOverTF < 1e-12) return eOverEF < muOverEF ? 1 : (eOverEF > muOverEF ? 0 : 0.5);
+    var arg = (eOverEF - muOverEF)/tOverTF;
+    if(arg>40) return 0;
+    if(arg<-40) return 1;
+    return 1/(Math.exp(arg)+1);
+  }
+
+  // Canvas setup
+  var cvL = document.getElementById('cvLeft');
+  var cvR = document.getElementById('cvRight');
+  var ctxL, ctxR;
+  var cw, ch, dpr;
+
+  function resize(){
+    dpr = window.devicePixelRatio||1;
+    var wrap = cvL.parentElement;
+    cw = wrap.clientWidth;
+    ch = Math.round(cw * 0.82);
+    ch = Math.max(ch, 220);
+    [cvL,cvR].forEach(function(c){
+      c.width = cw*dpr;
+      c.height = ch*dpr;
+      c.style.width = cw+'px';
+      c.style.height = ch+'px';
+    });
+    ctxL = cvL.getContext('2d'); ctxL.scale(dpr,dpr);
+    ctxR = cvR.getContext('2d'); ctxR.scale(dpr,dpr);
+  }
+
+  // Margins
+  function margins(){ return {l:48,r:12,t:28,b:36}; }
+
+  function plotX(m, val, minV, maxV){
+    return m.l + (val-minV)/(maxV-minV)*(cw-m.l-m.r);
+  }
+  function plotY(m, val, minV, maxV){
+    return m.t + (1-(val-minV)/(maxV-minV))*(ch-m.t-m.b);
+  }
+
+  // Drawing helpers
+  function drawGrid(ctx, m, xMin, xMax, xStep, yMin, yMax, yStep, xLabel, yLabel){
+    ctx.save();
+    ctx.strokeStyle = '#1a2236';
+    ctx.lineWidth = 1;
+    // Vertical grid
+    for(var x=xMin;x<=xMax+xStep*0.01;x+=xStep){
+      var px = plotX(m,x,xMin,xMax);
+      ctx.beginPath(); ctx.moveTo(px,m.t); ctx.lineTo(px,ch-m.b); ctx.stroke();
+    }
+    // Horizontal grid
+    for(var y=yMin;y<=yMax+yStep*0.01;y+=yStep){
+      var py = plotY(m,y,yMin,yMax);
+      ctx.beginPath(); ctx.moveTo(m.l,py); ctx.lineTo(cw-m.r,py); ctx.stroke();
+    }
+    // Axes
+    ctx.strokeStyle = '#334155';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(m.l,m.t); ctx.lineTo(m.l,ch-m.b); ctx.lineTo(cw-m.r,ch-m.b);
+    ctx.stroke();
+    // Tick labels X
+    ctx.fillStyle = '#64748b';
+    ctx.font = '10px system-ui,sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'top';
+    for(var x=xMin;x<=xMax+xStep*0.01;x+=xStep){
+      ctx.fillText(x.toFixed(x>=1?1:x===0?0:2), plotX(m,x,xMin,xMax), ch-m.b+5);
+    }
+    // Tick labels Y
+    ctx.textAlign = 'right';
+    ctx.textBaseline = 'middle';
+    for(var y=yMin;y<=yMax+yStep*0.01;y+=yStep){
+      ctx.fillText(y.toFixed(2), m.l-5, plotY(m,y,yMin,yMax));
+    }
+    // Axis labels
+    ctx.fillStyle = '#94a3b8';
+    ctx.font = '11px system-ui,sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'top';
+    ctx.fillText(xLabel, (m.l+cw-m.r)/2, ch-m.b+20);
+    ctx.save();
+    ctx.translate(12, (m.t+ch-m.b)/2);
+    ctx.rotate(-Math.PI/2);
+    ctx.textBaseline = 'middle';
+    ctx.fillText(yLabel, 0, 0);
+    ctx.restore();
+    ctx.restore();
+  }
+
+  // Render left panel: mu/E_F vs T/T_F
+  function renderLeft(){
+    var ctx = ctxL;
+    var m = margins();
+    var xMin=0,xMax=0.5,yMin=0.70,yMax=1.04;
+
+    ctx.clearRect(0,0,cw,ch);
+    ctx.fillStyle='#0f1623';
+    ctx.fillRect(0,0,cw,ch);
+
+    // Title
+    ctx.fillStyle='#cbd5e1';
+    ctx.font='bold 11px system-ui,sans-serif';
+    ctx.textAlign='center';
+    ctx.textBaseline='top';
+    ctx.fillText('\u03bc / E_F  vs  T / T_F', cw/2, 6);
+
+    drawGrid(ctx,m, xMin,xMax,0.1, yMin,yMax,0.05, 'T / T_F', '\u03bc / E_F');
+
+    var pw = cw-m.l-m.r;
+
+    // E_F line (y=1)
+    var yEF = plotY(m,1,yMin,yMax);
+    ctx.save();
+    ctx.strokeStyle='#d4a853';
+    ctx.lineWidth=1.5;
+    ctx.setLineDash([6,4]);
+    ctx.globalAlpha=0.7;
+    ctx.beginPath(); ctx.moveTo(m.l,yEF); ctx.lineTo(cw-m.r,yEF); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.restore();
+
+    // Sommerfeld curve
+    ctx.beginPath();
+    ctx.strokeStyle='#60a5fa';
+    ctx.lineWidth=2;
+    ctx.globalAlpha=0.6;
+    for(var i=0;i<=200;i++){
+      var t=i/200*xMax;
+      var mu=sommerfeld(t);
+      var px=plotX(m,t,xMin,xMax), py=plotY(m,mu,yMin,yMax);
+      if(i===0) ctx.moveTo(px,py); else ctx.lineTo(px,py);
+    }
+    ctx.stroke();
+    ctx.globalAlpha=1;
+
+    // Exact curve
+    ctx.beginPath();
+    ctx.strokeStyle='#34d399';
+    ctx.lineWidth=2.5;
+    for(var i=0;i<=200;i++){
+      var t=i/200*xMax;
+      var mu=getExactMu(t);
+      var px=plotX(m,t,xMin,xMax), py=plotY(m,mu,yMin,yMax);
+      if(i===0) ctx.moveTo(px,py); else ctx.lineTo(px,py);
+    }
+    ctx.stroke();
+
+    // Shaded gap region from exact curve to y=1
+    ctx.save();
+    ctx.globalAlpha=0.08;
+    ctx.fillStyle='#f472b6';
+    ctx.beginPath();
+    ctx.moveTo(plotX(m,0,xMin,xMax), plotY(m,1,yMin,yMax));
+    for(var i=0;i<=200;i++){
+      var t=i/200*xMax;
+      ctx.lineTo(plotX(m,t,xMin,xMax), plotY(m,getExactMu(t),yMin,yMax));
+    }
+    ctx.lineTo(plotX(m,xMax,xMin,xMax), plotY(m,1,yMin,yMax));
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+
+    // Current point
+    var curMu = getExactMu(dispT);
+    var cpx = plotX(m,dispT,xMin,xMax);
+    var cpy = plotY(m,curMu,yMin,yMax);
+
+    // Vertical line from point to x-axis
+    ctx.save();
+    ctx.strokeStyle='#34d399';
+    ctx.globalAlpha=0.3;
+    ctx.lineWidth=1;
+    ctx.setLineDash([3,3]);
+    ctx.beginPath(); ctx.moveTo(cpx,cpy); ctx.lineTo(cpx,ch-m.b); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.restore();
+
+    // Gap annotation line
+    if(dispT > 0.005){
+      var gapTop = plotY(m,1,yMin,yMax);
+      var gapBot = cpy;
+      ctx.save();
+      ctx.strokeStyle='#f472b6';
+      ctx.lineWidth=1.5;
+      ctx.globalAlpha=0.7;
+      var ax=cpx+8;
+      ctx.beginPath(); ctx.moveTo(ax,gapTop); ctx.lineTo(ax,gapBot); ctx.stroke();
+      // Arrow heads
+      ctx.beginPath(); ctx.moveTo(ax-3,gapTop+5); ctx.lineTo(ax,gapTop); ctx.lineTo(ax+3,gapTop+5); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(ax-3,gapBot-5); ctx.lineTo(ax,gapBot); ctx.lineTo(ax+3,gapBot-5); ctx.stroke();
+      ctx.globalAlpha=1;
+      ctx.fillStyle='#f472b6';
+      ctx.font='9px system-ui,sans-serif';
+      ctx.textAlign='left';
+      ctx.textBaseline='middle';
+      var gapVal = (1-curMu);
+      ctx.fillText('\u0394='+(gapVal*100).toFixed(2)+'%', ax+6, (gapTop+gapBot)/2);
+      ctx.restore();
+    }
+
+    // Pulsing dot
+    var pulse = 0.5+0.5*Math.sin(animTime*3);
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(cpx,cpy,6+pulse*3,0,Math.PI*2);
+    ctx.fillStyle='rgba(52,211,153,'+(0.15+pulse*0.15)+')';
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(cpx,cpy,4,0,Math.PI*2);
+    ctx.fillStyle='#34d399';
+    ctx.fill();
+    ctx.strokeStyle='#0f1623';
+    ctx.lineWidth=1;
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // Render right panel: f(E) vs E/E_F
+  function renderRight(){
+    var ctx = ctxR;
+    var m = margins();
+    var xMin=0,xMax=2.0,yMin=0,yMax=1.05;
+
+    ctx.clearRect(0,0,cw,ch);
+    ctx.fillStyle='#0f1623';
+    ctx.fillRect(0,0,cw,ch);
+
+    ctx.fillStyle='#cbd5e1';
+    ctx.font='bold 11px system-ui,sans-serif';
+    ctx.textAlign='center';
+    ctx.textBaseline='top';
+    ctx.fillText('Fermi-Dirac Distribution', cw/2, 6);
+
+    drawGrid(ctx,m, xMin,xMax,0.5, yMin,yMax,0.25, 'E / E_F', 'f(E)');
+
+    var curMuNorm = getExactMu(dispT);
+    var tNorm = dispT; // kT/E_F
+
+    // T=0 step function (reference)
+    ctx.save();
+    ctx.strokeStyle='#475569';
+    ctx.lineWidth=1.5;
+    ctx.setLineDash([4,4]);
+    ctx.globalAlpha=0.6;
+    var dashOffset = (animTime*20)%8;
+    ctx.lineDashOffset = -dashOffset;
+    ctx.beginPath();
+    ctx.moveTo(plotX(m,0,xMin,xMax),plotY(m,1,yMin,yMax));
+    ctx.lineTo(plotX(m,1,xMin,xMax),plotY(m,1,yMin,yMax));
+    ctx.lineTo(plotX(m,1,xMin,xMax),plotY(m,0,yMin,yMax));
+    ctx.lineTo(plotX(m,xMax,xMin,xMax),plotY(m,0,yMin,yMax));
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.restore();
+
+    // Shaded area under FD curve
+    if(tNorm > 0.001){
+      ctx.save();
+      ctx.globalAlpha=0.06;
+      ctx.fillStyle='#34d399';
+      ctx.beginPath();
+      ctx.moveTo(plotX(m,0,xMin,xMax), plotY(m,0,yMin,yMax));
+      for(var i=0;i<=300;i++){
+        var e=i/300*xMax;
+        var f=fermiDirac(e,curMuNorm,tNorm);
+        ctx.lineTo(plotX(m,e,xMin,xMax), plotY(m,f,yMin,yMax));
+      }
+      ctx.lineTo(plotX(m,xMax,xMin,xMax), plotY(m,0,yMin,yMax));
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // FD curve at current T
+    ctx.beginPath();
+    ctx.strokeStyle='#34d399';
+    ctx.lineWidth=2.5;
+    for(var i=0;i<=300;i++){
+      var e=i/300*xMax;
+      var f=fermiDirac(e,curMuNorm,tNorm);
+      var px=plotX(m,e,xMin,xMax), py=plotY(m,f,yMin,yMax);
+      if(i===0) ctx.moveTo(px,py); else ctx.lineTo(px,py);
+    }
+    ctx.stroke();
+
+    // f=0.5 horizontal line
+    ctx.save();
+    ctx.strokeStyle='#94a3b8';
+    ctx.lineWidth=0.8;
+    ctx.setLineDash([2,3]);
+    ctx.globalAlpha=0.5;
+    var y05 = plotY(m,0.5,yMin,yMax);
+    ctx.beginPath(); ctx.moveTo(m.l,y05); ctx.lineTo(cw-m.r,y05); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.restore();
+
+    // E_F vertical line
+    ctx.save();
+    ctx.strokeStyle='#d4a853';
+    ctx.lineWidth=1.5;
+    ctx.setLineDash([6,4]);
+    ctx.globalAlpha=0.8;
+    var xEF = plotX(m,1,xMin,xMax);
+    ctx.beginPath(); ctx.moveTo(xEF,m.t); ctx.lineTo(xEF,ch-m.b); ctx.stroke();
+    ctx.setLineDash([]);
+    // Label
+    ctx.globalAlpha=1;
+    ctx.fillStyle='#d4a853';
+    ctx.font='10px system-ui,sans-serif';
+    ctx.textAlign='center';
+    ctx.textBaseline='bottom';
+    ctx.fillText('E_F', xEF, m.t+14);
+    ctx.restore();
+
+    // mu(T) vertical line
+    if(tNorm > 0.001){
+      ctx.save();
+      ctx.strokeStyle='#34d399';
+      ctx.lineWidth=2;
+      ctx.globalAlpha=0.9;
+      var xMu = plotX(m,curMuNorm,xMin,xMax);
+      ctx.beginPath(); ctx.moveTo(xMu,m.t); ctx.lineTo(xMu,ch-m.b); ctx.stroke();
+      ctx.globalAlpha=1;
+      ctx.fillStyle='#34d399';
+      ctx.font='10px system-ui,sans-serif';
+      ctx.textAlign='center';
+      ctx.textBaseline='bottom';
+      ctx.fillText('\u03bc(T)', xMu, m.t+14);
+      ctx.restore();
+
+      // Gap bracket between E_F and mu(T)
+      if(Math.abs(xEF-xMu) > 4){
+        ctx.save();
+        var bracketY = plotY(m,0.5,yMin,yMax) - 2;
+        ctx.strokeStyle='#f472b6';
+        ctx.lineWidth=1.5;
+        ctx.globalAlpha=0.8;
+        ctx.beginPath();
+        ctx.moveTo(xMu,bracketY-4); ctx.lineTo(xMu,bracketY); ctx.lineTo(xEF,bracketY); ctx.lineTo(xEF,bracketY-4);
+        ctx.stroke();
+        // Arrow heads
+        ctx.beginPath(); ctx.moveTo(xMu+4,bracketY-3); ctx.lineTo(xMu,bracketY); ctx.lineTo(xMu+4,bracketY+3); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(xEF-4,bracketY-3); ctx.lineTo(xEF,bracketY); ctx.lineTo(xEF-4,bracketY+3); ctx.stroke();
+        ctx.globalAlpha=1;
+        ctx.fillStyle='#f472b6';
+        ctx.font='bold 9px system-ui,sans-serif';
+        ctx.textAlign='center';
+        ctx.textBaseline='bottom';
+        var r = regimes[regime];
+        var gapEV = (1-curMuNorm)*r.EF;
+        var gapStr = gapEV > 0.01 ? gapEV.toFixed(3)+' eV' : (gapEV*1000).toFixed(2)+' meV';
+        ctx.fillText('\u0394 = '+gapStr, (xMu+xEF)/2, bracketY-5);
+        ctx.restore();
+      }
+    }
+
+    // Midpoint dot where f=0.5 meets curve
+    if(tNorm > 0.001){
+      var midPx = plotX(m,curMuNorm,xMin,xMax);
+      var midPy = plotY(m,0.5,yMin,yMax);
+      var pulse = 0.5+0.5*Math.sin(animTime*3);
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(midPx,midPy,5+pulse*2,0,Math.PI*2);
+      ctx.fillStyle='rgba(52,211,153,'+(0.15+pulse*0.1)+')';
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(midPx,midPy,3.5,0,Math.PI*2);
+      ctx.fillStyle='#34d399';
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+
+  // Readouts
+  function updateReadouts(){
+    var r = regimes[regime];
+    var muNorm = getExactMu(dispT);
+    var muEV = muNorm * r.EF;
+    var gapEV = r.EF - muEV;
+    var T_actual = dispT * r.TF;
+    var kBT = kB * T_actual;
+    var ratio = kBT > 0 ? Math.abs(gapEV)/kBT : 0;
+
+    document.getElementById('valT').textContent = dispT.toFixed(3);
+    document.getElementById('rdMu').textContent = muEV.toFixed(4)+' eV';
+    document.getElementById('rdEF').textContent = r.EF.toFixed(3)+' eV';
+
+    var gapStr = gapEV > 0.01 ? gapEV.toFixed(4)+' eV' : (gapEV*1000).toFixed(3)+' meV';
+    document.getElementById('rdGap').textContent = gapStr;
+    document.getElementById('rdRatio').textContent = dispT > 0.0001 ? ratio.toFixed(4) : '\u221e';
+    document.getElementById('rdTactual').textContent = T_actual.toFixed(0)+' K';
+    document.getElementById('rdTF').textContent = r.TF.toFixed(0)+' K';
+  }
+
+  // Regime toggle
+  window.setRegime = function(r){
+    regime = r;
+    document.getElementById('btnMetal').classList.toggle('active', r==='metal');
+    document.getElementById('btnSemi').classList.toggle('active', r==='semi');
+  };
+
+  // Slider
+  var slider = document.getElementById('sliderT');
+  slider.addEventListener('input', function(){
+    targetT = this.value/1000;
+  });
+
+  // Main loop
+  function animate(ts){
+    animTime = ts ? ts/1000 : 0;
+
+    // Smooth interpolation
+    dispT += (targetT - dispT)*0.12;
+    if(Math.abs(dispT-targetT)<0.00001) dispT = targetT;
+
+    renderLeft();
+    renderRight();
+    updateReadouts();
+
+    requestAnimationFrame(animate);
+  }
+
+  function init(){
+    resize();
+    buildTable();
+    animate(0);
+  }
+
+  window.addEventListener('resize', function(){
+    resize();
+  });
+
+  if(document.readyState==='loading'){
+    document.addEventListener('DOMContentLoaded', init);
+  } else {
+    init();
+  }
+})();
+</script>
+</body>
+</html>

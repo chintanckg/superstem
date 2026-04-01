@@ -1,0 +1,560 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Sommerfeld Expansion Visualizer</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;}
+body{
+  background:#0a0e17;
+  color:#e2e8f0;
+  font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',system-ui,sans-serif;
+  display:flex;
+  justify-content:center;
+  align-items:flex-start;
+  min-height:100vh;
+  padding:20px 12px;
+}
+.container{max-width:720px;width:100%;}
+.header{margin-bottom:14px;}
+.header h1{font-size:17px;font-weight:600;color:#e2e8f0;letter-spacing:-0.3px;}
+.header .subtitle{font-size:11.5px;color:#94a3b8;line-height:1.5;margin-top:4px;}
+.header .subtitle em{color:#34d399;font-style:normal;}
+.canvas-wrap{position:relative;width:100%;background:#0d1220;border-radius:8px;border:1px solid #1e293b;overflow:hidden;}
+canvas{display:block;width:100%;cursor:crosshair;}
+.controls{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px;align-items:center;}
+.ctrl-group{display:flex;align-items:center;gap:6px;background:rgba(30,41,59,0.6);border:1px solid #1e293b;border-radius:6px;padding:5px 10px;font-size:11.5px;}
+.ctrl-group label{color:#94a3b8;white-space:nowrap;}
+.ctrl-group .val{color:#34d399;font-weight:600;min-width:42px;text-align:right;font-variant-numeric:tabular-nums;}
+input[type=range]{-webkit-appearance:none;width:130px;height:4px;background:#1e293b;border-radius:2px;outline:none;}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:14px;height:14px;border-radius:50%;background:#34d399;cursor:pointer;border:2px solid #0a0e17;}
+input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;background:#34d399;cursor:pointer;border:2px solid #0a0e17;}
+.btn{background:rgba(30,41,59,0.6);border:1px solid #1e293b;border-radius:6px;padding:5px 12px;font-size:11px;color:#94a3b8;cursor:pointer;transition:all 0.15s;font-family:inherit;}
+.btn:hover{border-color:#34d399;color:#e2e8f0;}
+.btn.active{background:rgba(52,211,153,0.12);border-color:#34d399;color:#34d399;}
+.btn-pair{display:flex;gap:0;}
+.btn-pair .btn{border-radius:0;}
+.btn-pair .btn:first-child{border-radius:6px 0 0 6px;}
+.btn-pair .btn:last-child{border-radius:0 6px 6px 0;border-left:none;}
+.readouts{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin-top:12px;}
+.readout{background:rgba(30,41,59,0.4);border:1px solid #1e293b;border-radius:6px;padding:8px 10px;}
+.readout .ro-label{font-size:10px;color:#64748b;text-transform:uppercase;letter-spacing:0.5px;margin-bottom:3px;}
+.readout .ro-val{font-size:15px;font-weight:600;font-variant-numeric:tabular-nums;}
+.readout .ro-val.emerald{color:#34d399;}
+.readout .ro-val.amber{color:#d4a853;}
+.readout .ro-val.indigo{color:#818cf8;}
+.readout .ro-val.slate{color:#94a3b8;}
+.readout .ro-val.white{color:#e2e8f0;}
+.annotation{font-size:11px;color:#64748b;margin-top:10px;line-height:1.6;text-align:center;}
+.annotation strong{color:#94a3b8;font-weight:500;}
+.play-btn{width:28px;height:28px;display:flex;align-items:center;justify-content:center;font-size:12px;padding:0;}
+</style>
+</head>
+<body>
+<div class="container">
+  <div class="header">
+    <h1>Sommerfeld Expansion Visualizer</h1>
+    <p class="subtitle">Decompose the Fermi–Dirac integral into the <em>T=0 step contribution</em> and <em>thermal corrections</em> near μ. See how corrections nearly cancel for the number integral but add for the energy integral.</p>
+  </div>
+  <div class="canvas-wrap">
+    <canvas id="c"></canvas>
+  </div>
+  <div class="controls">
+    <button class="btn play-btn" id="playBtn" title="Animate temperature">▶</button>
+    <div class="ctrl-group">
+      <label>k<sub>B</sub>T / ε<sub>F</sub></label>
+      <input type="range" id="tempSlider" min="0" max="300" value="60">
+      <span class="val" id="tempVal">0.06</span>
+    </div>
+    <div class="btn-pair">
+      <button class="btn active" id="btnNumber">Number ∫g·f</button>
+      <button class="btn" id="btnEnergy">Energy ∫εg·f</button>
+    </div>
+    <button class="btn active" id="btnDecomp">Decomposition</button>
+    <button class="btn active" id="btnFermi">Show f(ε)</button>
+  </div>
+  <div class="readouts">
+    <div class="readout"><div class="ro-label">T=0 Contribution (I₀)</div><div class="ro-val emerald" id="roI0">—</div></div>
+    <div class="readout"><div class="ro-label">Promoted δI₊</div><div class="ro-val amber" id="roPlus">—</div></div>
+    <div class="readout"><div class="ro-label">Removed δI₋</div><div class="ro-val indigo" id="roMinus">—</div></div>
+    <div class="readout"><div class="ro-label">Net Correction</div><div class="ro-val slate" id="roNet">—</div></div>
+    <div class="readout"><div class="ro-label">Total Integral</div><div class="ro-val white" id="roTotal">—</div></div>
+  </div>
+  <div class="annotation" id="annotationText"></div>
+</div>
+
+<script>
+(function(){
+  const canvas = document.getElementById('c');
+  const ctx = canvas.getContext('2d');
+  const dpr = Math.min(window.devicePixelRatio||1, 2);
+
+  // Layout
+  const W = 720, H = 400;
+  const ML = 62, MR = 24, MT = 36, MB = 44;
+  const PW = W - ML - MR, PH = H - MT - MB;
+
+  function resize(){
+    const cw = canvas.parentElement.clientWidth;
+    const ch = cw * H / W;
+    canvas.style.width = cw + 'px';
+    canvas.style.height = ch + 'px';
+    canvas.width = cw * dpr;
+    canvas.height = ch * dpr;
+  }
+  resize();
+  window.addEventListener('resize', resize);
+
+  // Physics constants
+  const EF = 1.0;
+  const EPS_MAX = 2.5;
+  const NPTS = 600;
+  const INT_PTS = 2000;
+
+  // State
+  let targetKT = 0.06;
+  let currentKT = 0.06;
+  let mode = 'number'; // 'number' or 'energy'
+  let showDecomp = true;
+  let showFermi = true;
+  let playing = false;
+  let playDir = 1;
+  let playTime = 0;
+  let mouseEps = -1;
+
+  // Physics
+  function fd(eps, mu, kT){
+    if(kT < 1e-8) return eps < mu ? 1 : (eps === mu ? 0.5 : 0);
+    const x = (eps - mu) / kT;
+    if(x > 60) return 0;
+    if(x < -60) return 1;
+    return 1 / (Math.exp(x) + 1);
+  }
+  function dos(eps){ return eps > 0 ? Math.sqrt(eps) : 0; }
+
+  function trapz(f, a, b, n){
+    const dx = (b - a) / n;
+    let s = 0.5 * (f(a) + f(b));
+    for(let i = 1; i < n; i++) s += f(a + i * dx);
+    return s * dx;
+  }
+
+  function findMu(kT){
+    const N0 = trapz(e => dos(e), 0, EF, 2000); // 2/3
+    if(kT < 1e-7) return EF;
+    let lo = 0.01, hi = 2.0;
+    for(let i = 0; i < 60; i++){
+      const mid = (lo + hi) / 2;
+      const N = trapz(e => dos(e) * fd(e, mid, kT), 0, 5, INT_PTS);
+      if(N > N0) hi = mid; else lo = mid;
+    }
+    return (lo + hi) / 2;
+  }
+
+  function computeAll(kT){
+    const mu = findMu(kT);
+    const hFn = mode === 'number'
+      ? (e => dos(e))
+      : (e => e * dos(e));
+
+    const I0 = trapz(e => hFn(e), 0, mu, INT_PTS);
+    const dPlus = trapz(e => hFn(e) * fd(e, mu, kT), mu, 5, INT_PTS);
+    const dMinus = trapz(e => hFn(e) * (fd(e, mu, kT) - 1), 0, mu, INT_PTS);
+    const total = I0 + dPlus + dMinus;
+    return { mu, I0, dPlus, dMinus, total };
+  }
+
+  // Coordinate transforms
+  function ex(eps){ return ML + (eps / EPS_MAX) * PW; }
+  function ey(val, yMax){ return MT + PH - (val / yMax) * PH; }
+  function epsFromPx(px){ return ((px - ML) / PW) * EPS_MAX; }
+
+  // Drawing helpers
+  function setFont(size, color){
+    ctx.font = size + 'px -apple-system,BlinkMacSystemFont,sans-serif';
+    ctx.fillStyle = color || '#94a3b8';
+  }
+
+  // Main render
+  function render(){
+    const cw = canvas.width / dpr, ch = canvas.height / dpr;
+    const sx = cw / W, sy = ch / H;
+    ctx.setTransform(dpr * sx, 0, 0, dpr * sy, 0, 0);
+
+    // Smooth temperature
+    currentKT += (targetKT - currentKT) * 0.12;
+    if(Math.abs(currentKT - targetKT) < 0.0001) currentKT = targetKT;
+    const kT = Math.max(currentKT, 0.001);
+
+    // Play animation
+    if(playing){
+      playTime += 0.004;
+      targetKT = 0.005 + 0.145 * (1 - Math.cos(playTime * Math.PI)) ;
+      if(targetKT > 0.295) targetKT = 0.295;
+      document.getElementById('tempSlider').value = Math.round(targetKT * 1000);
+      document.getElementById('tempVal').textContent = targetKT.toFixed(3);
+    }
+
+    // Compute physics
+    const data = computeAll(kT);
+    const mu = data.mu;
+
+    const hFn = mode === 'number' ? (e => dos(e)) : (e => e * dos(e));
+
+    // Build curves
+    const eps = [], fullY = [], t0Y = [], fY = [];
+    let yMax = 0;
+    for(let i = 0; i <= NPTS; i++){
+      const e = (i / NPTS) * EPS_MAX;
+      eps.push(e);
+      const fv = fd(e, mu, kT);
+      const full = hFn(e) * fv;
+      const t0 = e <= mu ? hFn(e) : 0;
+      fullY.push(full);
+      t0Y.push(t0);
+      fY.push(fv);
+      if(full > yMax) yMax = full;
+      if(t0 > yMax) yMax = t0;
+    }
+    yMax *= 1.18;
+    if(yMax < 0.1) yMax = 0.1;
+
+    // Clear
+    ctx.fillStyle = '#0d1220';
+    ctx.fillRect(0, 0, W, H);
+
+    // Grid
+    ctx.strokeStyle = '#151d2e';
+    ctx.lineWidth = 1;
+    for(let v = 0; v <= 2.5; v += 0.5){
+      const x = ex(v);
+      ctx.beginPath(); ctx.moveTo(x, MT); ctx.lineTo(x, MT + PH); ctx.stroke();
+    }
+    const yStep = yMax > 1.5 ? 0.5 : (yMax > 0.6 ? 0.2 : 0.1);
+    for(let v = 0; v <= yMax; v += yStep){
+      const y = ey(v, yMax);
+      ctx.beginPath(); ctx.moveTo(ML, y); ctx.lineTo(ML + PW, y); ctx.stroke();
+    }
+
+    // Shaded regions
+    if(showDecomp){
+      // 1. T=0 base (emerald)
+      ctx.beginPath();
+      ctx.moveTo(ex(0), ey(0, yMax));
+      for(let i = 0; i <= NPTS; i++){
+        ctx.lineTo(ex(eps[i]), ey(Math.min(fullY[i], t0Y[i]), yMax));
+      }
+      ctx.lineTo(ex(EPS_MAX), ey(0, yMax));
+      ctx.closePath();
+      ctx.fillStyle = 'rgba(52,211,153,0.18)';
+      ctx.fill();
+
+      // 2. Removed electrons below mu (indigo) - between t0 and full for eps < mu
+      ctx.beginPath();
+      let started = false;
+      const muIdx = Math.floor((mu / EPS_MAX) * NPTS);
+      for(let i = 0; i <= muIdx && i <= NPTS; i++){
+        const diff = t0Y[i] - fullY[i];
+        if(diff > 0.0001){
+          if(!started){ ctx.moveTo(ex(eps[i]), ey(fullY[i], yMax)); started = true; }
+          ctx.lineTo(ex(eps[i]), ey(fullY[i], yMax));
+        }
+      }
+      for(let i = Math.min(muIdx, NPTS); i >= 0; i--){
+        const diff = t0Y[i] - fullY[i];
+        if(diff > 0.0001){
+          ctx.lineTo(ex(eps[i]), ey(t0Y[i], yMax));
+        }
+      }
+      ctx.closePath();
+      ctx.fillStyle = 'rgba(129,140,248,0.32)';
+      ctx.fill();
+
+      // 3. Promoted electrons above mu (amber)
+      ctx.beginPath();
+      ctx.moveTo(ex(mu), ey(0, yMax));
+      for(let i = muIdx; i <= NPTS; i++){
+        if(fullY[i] > 0.0001)
+          ctx.lineTo(ex(eps[i]), ey(fullY[i], yMax));
+      }
+      ctx.lineTo(ex(eps[NPTS]), ey(0, yMax));
+      ctx.lineTo(ex(mu), ey(0, yMax));
+      ctx.closePath();
+      ctx.fillStyle = 'rgba(212,168,83,0.32)';
+      ctx.fill();
+    } else {
+      // Unified shading
+      ctx.beginPath();
+      ctx.moveTo(ex(0), ey(0, yMax));
+      for(let i = 0; i <= NPTS; i++){
+        ctx.lineTo(ex(eps[i]), ey(fullY[i], yMax));
+      }
+      ctx.lineTo(ex(EPS_MAX), ey(0, yMax));
+      ctx.closePath();
+      ctx.fillStyle = 'rgba(52,211,153,0.2)';
+      ctx.fill();
+    }
+
+    // T=0 integrand curve (dashed)
+    if(showDecomp){
+      ctx.setLineDash([4,4]);
+      ctx.strokeStyle = 'rgba(52,211,153,0.45)';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      for(let i = 0; i <= NPTS; i++){
+        if(i === 0) ctx.moveTo(ex(eps[i]), ey(t0Y[i], yMax));
+        else ctx.lineTo(ex(eps[i]), ey(t0Y[i], yMax));
+      }
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
+    // Full integrand curve
+    ctx.strokeStyle = '#e2e8f0';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    for(let i = 0; i <= NPTS; i++){
+      if(i === 0) ctx.moveTo(ex(eps[i]), ey(fullY[i], yMax));
+      else ctx.lineTo(ex(eps[i]), ey(fullY[i], yMax));
+    }
+    ctx.stroke();
+
+    // f(ε) on secondary axis
+    if(showFermi){
+      ctx.strokeStyle = 'rgba(248,113,113,0.5)';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      for(let i = 0; i <= NPTS; i++){
+        const y = ey(fY[i] * yMax * 0.85, yMax);
+        if(i === 0) ctx.moveTo(ex(eps[i]), y);
+        else ctx.lineTo(ex(eps[i]), y);
+      }
+      ctx.stroke();
+      // label
+      setFont(10, 'rgba(248,113,113,0.6)');
+      ctx.fillText('f(ε)', ex(mu + kT * 4) + 4, ey(0.5 * yMax * 0.85, yMax) - 3);
+    }
+
+    // Vertical markers
+    // εF
+    ctx.setLineDash([6,4]);
+    ctx.strokeStyle = '#d4a853';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(ex(EF), MT);
+    ctx.lineTo(ex(EF), MT + PH);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // μ(T)
+    if(Math.abs(mu - EF) > 0.003){
+      ctx.setLineDash([3,3]);
+      ctx.strokeStyle = 'rgba(52,211,153,0.7)';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(ex(mu), MT);
+      ctx.lineTo(ex(mu), MT + PH);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      setFont(10, 'rgba(52,211,153,0.8)');
+      ctx.fillText('μ', ex(mu) - 10, MT + 14);
+    }
+
+    // εF label
+    setFont(10, '#d4a853');
+    ctx.fillText('ε_F', ex(EF) + 4, MT + 14);
+
+    // Axes
+    ctx.strokeStyle = '#334155';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(ML, MT);
+    ctx.lineTo(ML, MT + PH);
+    ctx.lineTo(ML + PW, MT + PH);
+    ctx.stroke();
+
+    // Tick labels - x axis
+    setFont(10, '#64748b');
+    ctx.textAlign = 'center';
+    for(let v = 0; v <= 2.5; v += 0.5){
+      const x = ex(v);
+      ctx.beginPath();
+      ctx.moveTo(x, MT + PH);
+      ctx.lineTo(x, MT + PH + 4);
+      ctx.strokeStyle = '#475569';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      ctx.fillText(v.toFixed(1), x, MT + PH + 16);
+    }
+    setFont(11, '#94a3b8');
+    ctx.fillText('ε / ε_F', ML + PW / 2, MT + PH + 34);
+
+    // Tick labels - y axis
+    ctx.textAlign = 'right';
+    setFont(10, '#64748b');
+    for(let v = 0; v <= yMax; v += yStep){
+      const y = ey(v, yMax);
+      ctx.fillText(v.toFixed(1), ML - 8, y + 3.5);
+    }
+
+    // Y-axis label
+    ctx.save();
+    ctx.translate(14, MT + PH / 2);
+    ctx.rotate(-Math.PI / 2);
+    setFont(11, '#94a3b8');
+    ctx.textAlign = 'center';
+    ctx.fillText(mode === 'number' ? 'g(ε)·f(ε)' : 'ε·g(ε)·f(ε)', 0, 0);
+    ctx.restore();
+
+    // Legend
+    const lx = ML + 12, ly = MT + 14;
+    ctx.textAlign = 'left';
+    if(showDecomp){
+      // T=0
+      ctx.fillStyle = 'rgba(52,211,153,0.35)';
+      ctx.fillRect(lx, ly, 12, 10);
+      ctx.strokeStyle = 'rgba(52,211,153,0.6)';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(lx, ly, 12, 10);
+      setFont(10, '#94a3b8');
+      ctx.fillText('T=0 contribution', lx + 16, ly + 9);
+
+      // Promoted
+      ctx.fillStyle = 'rgba(212,168,83,0.45)';
+      ctx.fillRect(lx, ly + 16, 12, 10);
+      ctx.strokeStyle = 'rgba(212,168,83,0.7)';
+      ctx.strokeRect(lx, ly + 16, 12, 10);
+      setFont(10, '#d4a853');
+      ctx.fillText('Promoted (δI₊)', lx + 16, ly + 25);
+
+      // Removed
+      ctx.fillStyle = 'rgba(129,140,248,0.45)';
+      ctx.fillRect(lx, ly + 32, 12, 10);
+      ctx.strokeStyle = 'rgba(129,140,248,0.7)';
+      ctx.strokeRect(lx, ly + 32, 12, 10);
+      setFont(10, '#818cf8');
+      ctx.fillText('Removed (δI₋)', lx + 16, ly + 41);
+    }
+
+    // Annotations on plot for decomposition
+    if(showDecomp && kT > 0.02){
+      const arrowEps1 = mu + kT * 3;
+      const arrowEps2 = mu - kT * 3;
+      if(arrowEps1 < EPS_MAX - 0.2){
+        const yv = hFn(arrowEps1) * fd(arrowEps1, mu, kT);
+        if(yv > 0.02){
+          setFont(9, 'rgba(212,168,83,0.85)');
+          ctx.textAlign = 'left';
+          ctx.fillText('promoted', ex(arrowEps1) + 3, ey(yv * 0.5, yMax));
+          // small arrow
+          ctx.strokeStyle = 'rgba(212,168,83,0.5)';
+          ctx.lineWidth = 1;
+          const ay = ey(yv * 0.5, yMax);
+          ctx.beginPath(); ctx.moveTo(ex(arrowEps1) - 1, ay - 4); ctx.lineTo(ex(arrowEps1) - 1, ay - 12); ctx.stroke();
+          ctx.beginPath(); ctx.moveTo(ex(arrowEps1) - 4, ay - 9); ctx.lineTo(ex(arrowEps1) - 1, ay - 12); ctx.lineTo(ex(arrowEps1) + 2, ay - 9); ctx.stroke();
+        }
+      }
+      if(arrowEps2 > 0.2){
+        const yfull = hFn(arrowEps2) * fd(arrowEps2, mu, kT);
+        const yt0 = hFn(arrowEps2);
+        const mid = (yfull + yt0) / 2;
+        if(yt0 - yfull > 0.02){
+          setFont(9, 'rgba(129,140,248,0.85)');
+          ctx.textAlign = 'right';
+          ctx.fillText('removed', ex(arrowEps2) - 3, ey(mid, yMax));
+          ctx.strokeStyle = 'rgba(129,140,248,0.5)';
+          ctx.lineWidth = 1;
+          const ay = ey(mid, yMax);
+          ctx.beginPath(); ctx.moveTo(ex(arrowEps2) + 1, ay + 2); ctx.lineTo(ex(arrowEps2) + 1, ay + 12); ctx.stroke();
+          ctx.beginPath(); ctx.moveTo(ex(arrowEps2) - 2, ay + 9); ctx.lineTo(ex(arrowEps2) + 1, ay + 12); ctx.lineTo(ex(arrowEps2) + 4, ay + 9); ctx.stroke();
+        }
+      }
+    }
+
+    // Mouse crosshair
+    if(mouseEps >= 0 && mouseEps <= EPS_MAX){
+      const mx = ex(mouseEps);
+      ctx.strokeStyle = 'rgba(148,163,184,0.3)';
+      ctx.lineWidth = 1;
+      ctx.setLineDash([2,2]);
+      ctx.beginPath(); ctx.moveTo(mx, MT); ctx.lineTo(mx, MT+PH); ctx.stroke();
+      ctx.setLineDash([]);
+
+      const fv = fd(mouseEps, mu, kT);
+      const full = hFn(mouseEps) * fv;
+      setFont(10, '#e2e8f0');
+      ctx.textAlign = 'left';
+      const txX = mx + 8 > ML + PW - 80 ? mx - 80 : mx + 8;
+      ctx.fillText('ε=' + mouseEps.toFixed(2) + '  val=' + full.toFixed(3), txX, MT + PH - 6);
+    }
+
+    // Update readouts
+    document.getElementById('roI0').textContent = data.I0.toFixed(5);
+    document.getElementById('roPlus').textContent = '+' + data.dPlus.toFixed(5);
+    document.getElementById('roMinus').textContent = data.dMinus.toFixed(5);
+    const netCorr = data.dPlus + data.dMinus;
+    document.getElementById('roNet').textContent = (netCorr >= 0 ? '+' : '') + netCorr.toFixed(5);
+    document.getElementById('roTotal').textContent = data.total.toFixed(5);
+
+    // Annotation text
+    const annEl = document.getElementById('annotationText');
+    if(mode === 'number'){
+      const ratio = data.dPlus > 0.0001 ? Math.abs(data.dMinus / data.dPlus) : 0;
+      annEl.innerHTML = '<strong>Number integral:</strong> |δI₋| / δI₊ ≈ ' + ratio.toFixed(3) +
+        ' — corrections nearly cancel ⟹ μ(T) ≈ ε<sub>F</sub> · (μ/ε<sub>F</sub> = ' + mu.toFixed(4) + ')';
+    } else {
+      const cv = kT > 0.005 ? (data.dPlus + data.dMinus) * 2 / (kT * kT) : 0;
+      annEl.innerHTML = '<strong>Energy integral:</strong> Both corrections contribute positively to U(T) − U(0). ' +
+        'C<sub>V</sub> ∝ T &nbsp;(γ ≈ ' + cv.toFixed(2) + ')';
+    }
+
+    requestAnimationFrame(render);
+  }
+
+  // Mouse tracking
+  canvas.addEventListener('mousemove', function(e){
+    const rect = canvas.getBoundingClientRect();
+    const px = (e.clientX - rect.left) / rect.width * W;
+    mouseEps = epsFromPx(px);
+  });
+  canvas.addEventListener('mouseleave', function(){ mouseEps = -1; });
+
+  // Controls
+  const tempSlider = document.getElementById('tempSlider');
+  const tempVal = document.getElementById('tempVal');
+  tempSlider.addEventListener('input', function(){
+    targetKT = this.value / 1000;
+    tempVal.textContent = targetKT.toFixed(3);
+    if(playing){ playing = false; document.getElementById('playBtn').textContent = '▶'; }
+  });
+
+  document.getElementById('btnNumber').addEventListener('click', function(){
+    mode = 'number';
+    this.classList.add('active');
+    document.getElementById('btnEnergy').classList.remove('active');
+  });
+  document.getElementById('btnEnergy').addEventListener('click', function(){
+    mode = 'energy';
+    this.classList.add('active');
+    document.getElementById('btnNumber').classList.remove('active');
+  });
+  document.getElementById('btnDecomp').addEventListener('click', function(){
+    showDecomp = !showDecomp;
+    this.classList.toggle('active');
+  });
+  document.getElementById('btnFermi').addEventListener('click', function(){
+    showFermi = !showFermi;
+    this.classList.toggle('active');
+  });
+  document.getElementById('playBtn').addEventListener('click', function(){
+    playing = !playing;
+    this.textContent = playing ? '⏸' : '▶';
+    if(playing) playTime = 0;
+  });
+
+  requestAnimationFrame(render);
+})();
+</script>
+</body>
+</html>

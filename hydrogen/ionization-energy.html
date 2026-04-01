@@ -1,0 +1,724 @@
+<!DOCTYPE html>
+<html lang='en'>
+<head>
+<meta charset='UTF-8'>
+<meta name='viewport' content='width=device-width,initial-scale=1.0'>
+<title>Ionization &amp; Binding Energy Explorer</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{background:#0a0e17;color:#e2e8f0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',system-ui,sans-serif;display:flex;justify-content:center;padding:16px 10px;min-height:100vh}
+#app{max-width:720px;width:100%}
+.header{text-align:center;margin-bottom:12px}
+.header h1{font-size:1.25rem;font-weight:600;color:#e2e8f0;letter-spacing:-0.02em}
+.header h1 span{color:#34d399}
+.header .sub{font-size:0.78rem;color:#64748b;margin-top:2px}
+.canvas-wrap{position:relative;width:100%;border-radius:10px;overflow:hidden;border:1px solid rgba(52,211,153,0.12);background:#080c14}
+canvas{display:block;width:100%;height:auto}
+.controls{display:grid;grid-template-columns:1fr;gap:8px;margin-top:10px;padding:12px 14px;background:rgba(15,23,42,0.85);border:1px solid rgba(52,211,153,0.1);border-radius:8px;backdrop-filter:blur(8px)}
+.ctrl-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.ctrl-row label{font-size:0.75rem;color:#94a3b8;min-width:90px;flex-shrink:0}
+.ctrl-row .val{font-size:0.8rem;color:#34d399;font-weight:600;min-width:58px;text-align:right}
+input[type=range]{flex:1;min-width:120px;-webkit-appearance:none;appearance:none;height:6px;border-radius:3px;background:linear-gradient(90deg,#1e293b,#1e3a3a);outline:none;cursor:pointer}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:16px;height:16px;border-radius:50%;background:#34d399;cursor:pointer;box-shadow:0 0 6px rgba(52,211,153,0.4)}
+select{background:#1e293b;color:#e2e8f0;border:1px solid #334155;border-radius:4px;padding:4px 8px;font-size:0.78rem;cursor:pointer;outline:none}
+select:focus{border-color:#34d399}
+button#fireBtn{background:linear-gradient(135deg,#059669,#10b981);color:#fff;border:none;border-radius:6px;padding:7px 18px;font-size:0.82rem;font-weight:600;cursor:pointer;transition:all 0.2s;letter-spacing:0.02em}
+button#fireBtn:hover{transform:translateY(-1px);box-shadow:0 4px 12px rgba(52,211,153,0.3)}
+button#fireBtn:active{transform:translateY(0)}
+button#fireBtn:disabled{opacity:0.4;cursor:not-allowed;transform:none}
+.toggle{display:flex;align-items:center;gap:5px;font-size:0.75rem;color:#94a3b8;cursor:pointer;user-select:none}
+.toggle input{accent-color:#34d399}
+.info-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
+.info-card{background:rgba(15,23,42,0.7);border:1px solid rgba(52,211,153,0.08);border-radius:6px;padding:10px 12px}
+.info-card h3{font-size:0.68rem;color:#64748b;text-transform:uppercase;letter-spacing:0.08em;margin-bottom:6px}
+.info-card .val-big{font-size:1.1rem;color:#34d399;font-weight:700}
+.info-card .val-sm{font-size:0.75rem;color:#94a3b8;margin-top:2px}
+.trans-table{width:100%;font-size:0.72rem;border-collapse:collapse;margin-top:4px}
+.trans-table th{color:#64748b;text-align:left;padding:3px 6px;border-bottom:1px solid #1e293b;font-weight:500}
+.trans-table td{padding:3px 6px;color:#94a3b8;border-bottom:1px solid rgba(30,41,59,0.5)}
+.trans-table .match{color:#34d399;font-weight:600}
+.trans-table .near{color:#fbbf24}
+.result-box{grid-column:1/-1;background:rgba(15,23,42,0.7);border:1px solid rgba(52,211,153,0.08);border-radius:6px;padding:10px 12px;min-height:44px;display:flex;align-items:center;gap:8px}
+.result-box .icon{font-size:1.2rem}
+.result-box .msg{font-size:0.8rem;color:#e2e8f0}
+.result-box .msg span{color:#34d399;font-weight:600}
+.markers-wrap{position:relative;height:18px;margin:-4px 14px 0 104px}
+.marker{position:absolute;top:0;transform:translateX(-50%);text-align:center}
+.marker .tick{width:2px;height:8px;background:#34d399;margin:0 auto;border-radius:1px;opacity:0.6}
+.marker .mlabel{font-size:0.55rem;color:#64748b;white-space:nowrap;margin-top:1px}
+</style>
+</head>
+<body>
+<div id='app'>
+  <div class='header'>
+    <h1>⚛ <span>Ionization</span> &amp; Binding Energy Explorer</h1>
+    <p class='sub'>Hydrogen atom · Photon absorption · Quantized energy levels</p>
+  </div>
+  <div class='canvas-wrap'><canvas id='c'></canvas></div>
+  <div class='controls'>
+    <div class='ctrl-row'>
+      <label>Photon Energy</label>
+      <input type='range' id='eslider' min='0' max='20' step='0.1' value='10.2'>
+      <span class='val' id='eVal'>10.2 eV</span>
+    </div>
+    <div class='markers-wrap' id='markersWrap'></div>
+    <div class='ctrl-row'>
+      <label>Initial State</label>
+      <select id='nSel'>
+        <option value='1' selected>n = 1  (Ground state)</option>
+        <option value='2'>n = 2</option>
+        <option value='3'>n = 3</option>
+        <option value='4'>n = 4</option>
+        <option value='5'>n = 5</option>
+      </select>
+      <button id='fireBtn'>⚡ Fire Photon</button>
+      <label class='toggle'><input type='checkbox' id='wellTog' checked> Potential well</label>
+    </div>
+  </div>
+  <div class='info-grid'>
+    <div class='info-card'>
+      <h3>Current State</h3>
+      <div class='val-big' id='dispState'>n = 1</div>
+      <div class='val-sm' id='dispEnergy'>E₁ = −13.60 eV</div>
+      <div class='val-sm' id='dispBinding'>Binding energy = 13.60 eV</div>
+    </div>
+    <div class='info-card'>
+      <h3>Available Transitions</h3>
+      <table class='trans-table' id='transTable'></table>
+    </div>
+    <div class='result-box' id='resultBox'>
+      <div class='icon'>💡</div>
+      <div class='msg'>Adjust photon energy and fire to observe transitions or ionization.</div>
+    </div>
+  </div>
+</div>
+<script>
+(function(){
+'use strict';
+const canvas=document.getElementById('c');
+const ctx=canvas.getContext('2d');
+const W=720,H=420;
+canvas.width=W;canvas.height=H;
+
+// Physics
+const E0=13.6; // eV
+function En(n){return -E0/(n*n);}
+const maxN=7; // draw up to n=7 for reference
+const levels=[];
+for(let n=1;n<=maxN;n++) levels.push({n,E:En(n)});
+
+// Coordinate mapping
+const pad={t:28,b:25,l:72,r:25};
+const eMin=-15,eMax=5.5;
+function eToY(e){return pad.t+(eMax-e)/(eMax-eMin)*(H-pad.t-pad.b);}
+function yToE(y){return eMax-(y-pad.t)/(H-pad.t-pad.b)*(eMax-eMin);}
+const wellCX=370;
+const rScale=9.5;
+
+// Level colors
+const lColors=['#60a5fa','#34d399','#fbbf24','#f472b6','#a78bfa','#67e8f9','#94a3b8'];
+
+// State
+let currentN=1;
+let photonE=10.2;
+let showWell=true;
+let time=0;
+
+// Animation state
+let phase='idle'; // idle,firing,flash,transitioning,ionizing,passing,done
+let phaseTime=0;
+let photonX=0;
+let photonTargetY=0;
+let electronAnimE=En(1);
+let targetE=0;
+let targetN=0;
+let keResult=0;
+let flashA=0;
+let freeElY=0,freeElVY=0;
+let resultFade=0;
+
+// Photon color from energy
+function photonColor(e){
+  const t=Math.min(e/16,1);
+  const h=t*290;
+  return 'hsl('+h+',80%,62%)';
+}
+
+// DOM elements
+const eslider=document.getElementById('eslider');
+const eVal=document.getElementById('eVal');
+const nSel=document.getElementById('nSel');
+const fireBtn=document.getElementById('fireBtn');
+const wellTog=document.getElementById('wellTog');
+const dispState=document.getElementById('dispState');
+const dispEnergy=document.getElementById('dispEnergy');
+const dispBinding=document.getElementById('dispBinding');
+const transTable=document.getElementById('transTable');
+const resultBox=document.getElementById('resultBox');
+const markersWrap=document.getElementById('markersWrap');
+
+// Update UI
+function updateUI(){
+  const e=En(currentN);
+  dispState.textContent='n = '+currentN+(currentN===1?' (ground)':'');
+  dispEnergy.textContent='E'+sub(currentN)+' = '+e.toFixed(2)+' eV';
+  dispBinding.textContent='Binding energy = '+Math.abs(e).toFixed(2)+' eV';
+  updateTransTable();
+  updateMarkers();
+}
+function sub(n){return String.fromCharCode(8320+n);}
+
+function updateTransTable(){
+  let html='<tr><th>Transition</th><th>ΔE (eV)</th><th>Status</th></tr>';
+  const ei=En(currentN);
+  for(let nf=currentN+1;nf<=6;nf++){
+    const ef=En(nf);
+    const de=ef-ei;
+    const diff=Math.abs(photonE-de);
+    let status='';
+    if(diff<0.25) status='<span class="match">✓ Match</span>';
+    else if(diff<0.8) status='<span class="near">≈ Close</span>';
+    else status='—';
+    html+='<tr><td>n='+currentN+' → '+nf+'</td><td>'+de.toFixed(2)+'</td><td>'+status+'</td></tr>';
+  }
+  const ionE=Math.abs(ei);
+  const isIon=photonE>=ionE-0.01;
+  html+='<tr><td>Ionization</td><td>≥ '+ionE.toFixed(2)+'</td><td>'+(isIon?'<span class="match">✓ Sufficient</span>':'—')+'</td></tr>';
+  transTable.innerHTML=html;
+}
+
+function updateMarkers(){
+  let html='';
+  const ei=En(currentN);
+  for(let nf=currentN+1;nf<=6;nf++){
+    const de=En(nf)-ei;
+    if(de>20) continue;
+    const pct=(de/20)*100;
+    html+='<div class="marker" style="left:'+pct+'%"><div class="tick"></div><div class="mlabel">n='+nf+'</div></div>';
+  }
+  const ionE=Math.abs(ei);
+  if(ionE<=20){
+    const pct=(ionE/20)*100;
+    html+='<div class="marker" style="left:'+pct+'%"><div class="tick" style="background:#f472b6"></div><div class="mlabel" style="color:#f472b6">ion</div></div>';
+  }
+  markersWrap.innerHTML=html;
+}
+
+function setResult(icon,msg){
+  resultBox.innerHTML='<div class="icon">'+icon+'</div><div class="msg">'+msg+'</div>';
+}
+
+// Fire logic
+function findTransition(){
+  const ei=En(currentN);
+  const ionE=Math.abs(ei);
+  // Check ionization first
+  if(photonE>=ionE-0.01){
+    return{type:'ionize',ke:photonE-ionE};
+  }
+  // Check bound transitions
+  let bestN=0,bestDiff=999;
+  for(let nf=currentN+1;nf<=20;nf++){
+    const de=En(nf)-ei;
+    const diff=Math.abs(photonE-de);
+    if(diff<bestDiff){bestDiff=diff;bestN=nf;}
+  }
+  if(bestDiff<0.3){
+    return{type:'transition',nf:bestN,de:En(bestN)-ei};
+  }
+  return{type:'none'};
+}
+
+function fire(){
+  if(phase!=='idle'&&phase!=='done') return;
+  phase='firing';
+  phaseTime=0;
+  photonX=W+60;
+  const result=findTransition();
+  targetN=result.nf||0;
+  targetE=result.type==='transition'?En(result.nf):0;
+  keResult=result.ke||0;
+  fireBtn.disabled=true;
+  // Store result for later
+  canvas._pendingResult=result;
+}
+
+// Drawing
+function drawGrid(){
+  ctx.strokeStyle='rgba(148,163,184,0.06)';
+  ctx.lineWidth=1;
+  for(let e=-14;e<=5;e+=1){
+    const y=eToY(e);
+    ctx.beginPath();ctx.moveTo(pad.l,y);ctx.lineTo(W-pad.r,y);ctx.stroke();
+  }
+}
+
+function drawAxis(){
+  ctx.strokeStyle='rgba(148,163,184,0.3)';
+  ctx.lineWidth=1.5;
+  ctx.beginPath();ctx.moveTo(pad.l,pad.t);ctx.lineTo(pad.l,H-pad.b);ctx.stroke();
+  
+  ctx.font='10px system-ui';
+  ctx.fillStyle='#64748b';
+  ctx.textAlign='right';
+  for(let e=-14;e<=5;e+=2){
+    const y=eToY(e);
+    ctx.fillText(e+' eV',pad.l-6,y+3.5);
+    ctx.beginPath();ctx.moveTo(pad.l-3,y);ctx.lineTo(pad.l+3,y);ctx.stroke();
+  }
+  // Label
+  ctx.save();
+  ctx.translate(14,H/2);
+  ctx.rotate(-Math.PI/2);
+  ctx.textAlign='center';
+  ctx.fillStyle='#475569';
+  ctx.font='10px system-ui';
+  ctx.fillText('Energy (eV)',0,0);
+  ctx.restore();
+}
+
+function drawIonLine(){
+  const y0=eToY(0);
+  ctx.setLineDash([6,4]);
+  ctx.strokeStyle='rgba(244,114,182,0.4)';
+  ctx.lineWidth=1.5;
+  ctx.beginPath();ctx.moveTo(pad.l,y0);ctx.lineTo(W-pad.r,y0);ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.font='11px system-ui';
+  ctx.fillStyle='#f472b6';
+  ctx.textAlign='left';
+  ctx.fillText('E = 0  (Ionization threshold)',pad.l+8,y0-6);
+  // Continuum label
+  ctx.fillStyle='rgba(244,114,182,0.15)';
+  ctx.font='10px system-ui';
+  ctx.fillText('Free electron continuum',pad.l+8,y0-20);
+}
+
+function drawWell(){
+  if(!showWell) return;
+  // Draw the -1/r potential curve
+  ctx.save();
+  
+  // Fill
+  ctx.beginPath();
+  let started=false;
+  for(let e=-14.5;e<-0.03;e+=0.04){
+    const r=E0/Math.abs(e);
+    const x=wellCX-r*rScale;
+    const y=eToY(e);
+    if(x<pad.l-5){if(!started){ctx.moveTo(pad.l-5,y);started=true;}continue;}
+    if(!started){ctx.moveTo(x,y);started=true;}
+    else ctx.lineTo(x,y);
+  }
+  const y0=eToY(0);
+  ctx.lineTo(pad.l-5,y0);
+  ctx.lineTo(W-pad.r+5,y0);
+  for(let e=-0.03;e>=-14.5;e-=0.04){
+    const r=E0/Math.abs(e);
+    const x=wellCX+r*rScale;
+    const y=eToY(e);
+    if(x>W-pad.r+5) continue;
+    ctx.lineTo(x,y);
+  }
+  ctx.closePath();
+  const grd=ctx.createRadialGradient(wellCX,eToY(-7),10,wellCX,eToY(-7),250);
+  grd.addColorStop(0,'rgba(16,185,129,0.12)');
+  grd.addColorStop(1,'rgba(16,185,129,0.02)');
+  ctx.fillStyle=grd;
+  ctx.fill();
+  
+  // Stroke left
+  ctx.beginPath();
+  started=false;
+  for(let e=-14.5;e<-0.03;e+=0.04){
+    const r=E0/Math.abs(e);
+    const x=wellCX-r*rScale;
+    const y=eToY(e);
+    if(x<pad.l-5) continue;
+    if(!started){ctx.moveTo(x,y);started=true;}
+    else ctx.lineTo(x,y);
+  }
+  ctx.strokeStyle='rgba(52,211,153,0.45)';
+  ctx.lineWidth=2;
+  ctx.stroke();
+  
+  // Stroke right
+  ctx.beginPath();
+  started=false;
+  for(let e=-14.5;e<-0.03;e+=0.04){
+    const r=E0/Math.abs(e);
+    const x=wellCX+r*rScale;
+    const y=eToY(e);
+    if(x>W-pad.r+5) continue;
+    if(!started){ctx.moveTo(x,y);started=true;}
+    else ctx.lineTo(x,y);
+  }
+  ctx.stroke();
+  
+  // V(r) = -1/r label
+  ctx.font='italic 11px system-ui';
+  ctx.fillStyle='rgba(52,211,153,0.5)';
+  ctx.textAlign='left';
+  const labelE=-2;
+  const labelR=E0/Math.abs(labelE);
+  const labelX=wellCX+labelR*rScale+8;
+  if(labelX<W-50) ctx.fillText('V(r) = −k/r',labelX,eToY(labelE)+4);
+  
+  ctx.restore();
+}
+
+function drawLevels(){
+  for(let i=0;i<Math.min(levels.length,6);i++){
+    const lv=levels[i];
+    const y=eToY(lv.E);
+    const halfW=lv.n*lv.n*rScale;
+    const x1=Math.max(wellCX-halfW,pad.l);
+    const x2=Math.min(wellCX+halfW,W-pad.r);
+    
+    ctx.strokeStyle=lColors[i]||'#94a3b8';
+    ctx.globalAlpha=lv.n<=5?0.7:0.3;
+    ctx.lineWidth=lv.n<=5?2:1;
+    ctx.setLineDash(lv.n>5?[3,3]:[]);
+    ctx.beginPath();ctx.moveTo(x1,y);ctx.lineTo(x2,y);ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.globalAlpha=1;
+    
+    // Label
+    if(lv.n<=5){
+      ctx.font='bold 11px system-ui';
+      ctx.fillStyle=lColors[i];
+      ctx.textAlign='right';
+      ctx.fillText('n='+lv.n,x1-6,y+4);
+      ctx.font='10px system-ui';
+      ctx.fillStyle='#64748b';
+      ctx.textAlign='left';
+      ctx.fillText(lv.E.toFixed(2)+' eV',x2+6,y+4);
+    }
+  }
+}
+
+function drawEnergyArrow(){
+  if(phase!=='idle'&&phase!=='done') return;
+  const ei=En(currentN);
+  const eFinal=ei+photonE;
+  const y1=eToY(ei);
+  const y2=eToY(Math.min(eFinal,eMax));
+  const arrowX=wellCX+currentN*currentN*rScale+30;
+  if(arrowX>W-50) return;
+  
+  // Determine color
+  const result=findTransition();
+  let col='rgba(148,163,184,0.3)';
+  if(result.type==='transition') col='rgba(52,211,153,0.6)';
+  else if(result.type==='ionize') col='rgba(244,114,182,0.6)';
+  else col='rgba(251,191,36,0.4)';
+  
+  ctx.strokeStyle=col;
+  ctx.lineWidth=2;
+  ctx.setLineDash([4,3]);
+  ctx.beginPath();ctx.moveTo(arrowX,y1);ctx.lineTo(arrowX,y2);ctx.stroke();
+  ctx.setLineDash([]);
+  
+  // Arrowhead
+  ctx.fillStyle=col;
+  ctx.beginPath();
+  ctx.moveTo(arrowX,y2);
+  ctx.lineTo(arrowX-5,y2+10);
+  ctx.lineTo(arrowX+5,y2+10);
+  ctx.closePath();
+  ctx.fill();
+  
+  // Label
+  ctx.font='10px system-ui';
+  ctx.fillStyle=col;
+  ctx.textAlign='left';
+  ctx.fillText(photonE.toFixed(1)+' eV',arrowX+8,(y1+y2)/2+3);
+  
+  if(result.type==='transition'){
+    ctx.fillText('→ n='+result.nf,arrowX+8,(y1+y2)/2+16);
+  } else if(result.type==='ionize'){
+    ctx.fillText('→ Free!',arrowX+8,(y1+y2)/2+16);
+    if(result.ke>0.01) ctx.fillText('KE='+result.ke.toFixed(2)+' eV',arrowX+8,(y1+y2)/2+28);
+  } else {
+    ctx.fillStyle='rgba(251,191,36,0.5)';
+    ctx.fillText('No match',arrowX+8,(y1+y2)/2+16);
+  }
+}
+
+function drawElectron(){
+  if(phase==='ionizing'&&phaseTime>0.4) return; // electron is free
+  const y=eToY(electronAnimE);
+  const wobble=Math.sin(time*2)*currentN*currentN*rScale*0.3;
+  const ex=wellCX+wobble;
+  const pulse=1+0.15*Math.sin(time*4);
+  const r=6*pulse;
+  
+  // Glow
+  const grd=ctx.createRadialGradient(ex,y,0,ex,y,r*4);
+  grd.addColorStop(0,'rgba(96,165,250,0.5)');
+  grd.addColorStop(0.5,'rgba(96,165,250,0.15)');
+  grd.addColorStop(1,'rgba(96,165,250,0)');
+  ctx.fillStyle=grd;
+  ctx.beginPath();ctx.arc(ex,y,r*4,0,Math.PI*2);ctx.fill();
+  
+  // Core
+  ctx.fillStyle='#60a5fa';
+  ctx.beginPath();ctx.arc(ex,y,r,0,Math.PI*2);ctx.fill();
+  
+  // Bright center
+  ctx.fillStyle='rgba(255,255,255,0.7)';
+  ctx.beginPath();ctx.arc(ex,y-1,r*0.4,0,Math.PI*2);ctx.fill();
+  
+  // Label
+  ctx.font='bold 9px system-ui';
+  ctx.fillStyle='#60a5fa';
+  ctx.textAlign='center';
+  ctx.fillText('e⁻',ex,y+r+14);
+}
+
+function drawFreeElectron(){
+  if(phase!=='ionizing'&&phase!=='done') return;
+  if(canvas._pendingResult&&canvas._pendingResult.type!=='ionize') return;
+  if(phase==='ionizing'&&phaseTime<=0.4) return;
+  
+  const y=freeElY;
+  const x=wellCX+Math.sin(time*3)*20;
+  
+  // Glow
+  const grd=ctx.createRadialGradient(x,y,0,x,y,20);
+  grd.addColorStop(0,'rgba(244,114,182,0.6)');
+  grd.addColorStop(0.5,'rgba(244,114,182,0.15)');
+  grd.addColorStop(1,'rgba(244,114,182,0)');
+  ctx.fillStyle=grd;
+  ctx.beginPath();ctx.arc(x,y,20,0,Math.PI*2);ctx.fill();
+  
+  ctx.fillStyle='#f472b6';
+  ctx.beginPath();ctx.arc(x,y,5,0,Math.PI*2);ctx.fill();
+  
+  ctx.fillStyle='rgba(255,255,255,0.6)';
+  ctx.beginPath();ctx.arc(x,y-1,2,0,Math.PI*2);ctx.fill();
+  
+  // KE label
+  if(keResult>0.01){
+    ctx.font='bold 11px system-ui';
+    ctx.fillStyle='#f472b6';
+    ctx.textAlign='center';
+    ctx.fillText('KE = '+keResult.toFixed(2)+' eV',x,y-25);
+    
+    // velocity arrow
+    const speed=Math.sqrt(keResult)*8;
+    ctx.strokeStyle='rgba(244,114,182,0.6)';
+    ctx.lineWidth=2;
+    ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x,y-speed-10);ctx.stroke();
+    ctx.fillStyle='rgba(244,114,182,0.6)';
+    ctx.beginPath();ctx.moveTo(x,y-speed-15);ctx.lineTo(x-4,y-speed-7);ctx.lineTo(x+4,y-speed-7);ctx.closePath();ctx.fill();
+  }
+  
+  ctx.font='bold 9px system-ui';
+  ctx.fillStyle='#f472b6';
+  ctx.textAlign='center';
+  ctx.fillText('Free e⁻',x,y+18);
+}
+
+function drawPhotonWave(){
+  if(phase!=='firing'&&phase!=='passing') return;
+  const ei=En(currentN);
+  const py=eToY(ei);
+  const px=photonX;
+  const col=photonColor(photonE);
+  const wl=Math.max(12,30-photonE*0.8);
+  const amp=12;
+  const width=45;
+  const sigma=width/2.5;
+  
+  ctx.save();
+  ctx.strokeStyle=col;
+  ctx.lineWidth=2.5;
+  ctx.shadowColor=col;
+  ctx.shadowBlur=12;
+  ctx.beginPath();
+  for(let dx=-width;dx<=width;dx+=1){
+    const env=Math.exp(-dx*dx/(2*sigma*sigma));
+    const wave=Math.sin(2*Math.PI*dx/wl-time*10);
+    const yy=py+amp*env*wave;
+    if(dx===-width) ctx.moveTo(px+dx,yy);
+    else ctx.lineTo(px+dx,yy);
+  }
+  ctx.stroke();
+  ctx.shadowBlur=0;
+  
+  // Photon label
+  ctx.font='10px system-ui';
+  ctx.fillStyle=col;
+  ctx.textAlign='center';
+  ctx.fillText('γ ('+photonE.toFixed(1)+' eV)',px,py-22);
+  ctx.restore();
+}
+
+function drawFlash(){
+  if(flashA<=0) return;
+  const ei=En(currentN);
+  const y=eToY(ei);
+  const grd=ctx.createRadialGradient(wellCX,y,0,wellCX,y,100*flashA);
+  grd.addColorStop(0,'rgba(255,255,255,'+flashA*0.8+')');
+  grd.addColorStop(0.3,'rgba(52,211,153,'+flashA*0.4+')');
+  grd.addColorStop(1,'rgba(52,211,153,0)');
+  ctx.fillStyle=grd;
+  ctx.beginPath();ctx.arc(wellCX,y,100*flashA,0,Math.PI*2);ctx.fill();
+}
+
+function drawNucleus(){
+  const yBottom=eToY(-14.5);
+  ctx.fillStyle='rgba(239,68,68,0.7)';
+  ctx.beginPath();ctx.arc(wellCX,yBottom+5,5,0,Math.PI*2);ctx.fill();
+  ctx.fillStyle='rgba(255,255,255,0.3)';
+  ctx.beginPath();ctx.arc(wellCX-1,yBottom+3.5,2,0,Math.PI*2);ctx.fill();
+  ctx.font='9px system-ui';
+  ctx.fillStyle='rgba(239,68,68,0.6)';
+  ctx.textAlign='center';
+  ctx.fillText('p⁺',wellCX,yBottom+20);
+}
+
+// Animation update
+function updateAnimation(dt){
+  if(phase==='firing'){
+    phaseTime+=dt;
+    const speed=350; // px per second
+    photonX-=speed*dt;
+    const targetX=wellCX;
+    if(photonX<=targetX){
+      const result=canvas._pendingResult;
+      if(result.type==='none'){
+        phase='passing';
+        phaseTime=0;
+      } else {
+        phase='flash';
+        phaseTime=0;
+        flashA=1;
+      }
+    }
+  } else if(phase==='passing'){
+    phaseTime+=dt;
+    photonX-=350*dt;
+    if(photonX<-80){
+      phase='done';
+      phaseTime=0;
+      fireBtn.disabled=false;
+      setResult('🚫','Photon energy <span>'+photonE.toFixed(2)+' eV</span> does not match any available transition from n='+currentN+'. No absorption occurs.');
+    }
+  } else if(phase==='flash'){
+    phaseTime+=dt;
+    flashA=Math.max(0,1-phaseTime*3);
+    if(phaseTime>0.35){
+      const result=canvas._pendingResult;
+      if(result.type==='transition'){
+        phase='transitioning';
+        phaseTime=0;
+        targetN=result.nf;
+        targetE=En(result.nf);
+      } else if(result.type==='ionize'){
+        phase='ionizing';
+        phaseTime=0;
+        freeElY=eToY(electronAnimE);
+        freeElVY=-120;
+      }
+    }
+  } else if(phase==='transitioning'){
+    phaseTime+=dt;
+    const dur=0.8;
+    const t=Math.min(phaseTime/dur,1);
+    const ease=t<0.5?2*t*t:1-Math.pow(-2*t+2,2)/2;
+    const startE=En(currentN);
+    electronAnimE=startE+(targetE-startE)*ease;
+    if(t>=1){
+      currentN=targetN;
+      electronAnimE=En(currentN);
+      phase='done';
+      phaseTime=0;
+      fireBtn.disabled=false;
+      nSel.value=currentN;
+      updateUI();
+      setResult('⬆️','Electron absorbed photon (<span>'+photonE.toFixed(2)+' eV</span>) and transitioned from <span>n='+nSel.dataset.prevN+'</span> to <span>n='+currentN+'</span>. New energy: <span>'+En(currentN).toFixed(2)+' eV</span>');
+    }
+  } else if(phase==='ionizing'){
+    phaseTime+=dt;
+    const dur=0.4;
+    if(phaseTime<=dur){
+      const t=phaseTime/dur;
+      const ease=t*t;
+      const startE=En(currentN);
+      electronAnimE=startE+(0-startE)*ease;
+    } else {
+      freeElVY+=-60*dt;
+      freeElY+=freeElVY*dt;
+      if(freeElY<eToY(3)) freeElY=eToY(3);
+      if(phaseTime>2){
+        phase='done';
+        phaseTime=0;
+        fireBtn.disabled=false;
+        setResult('💥','<span>Ionization!</span> Photon energy <span>'+photonE.toFixed(2)+' eV</span> exceeds binding energy <span>'+Math.abs(En(currentN)).toFixed(2)+' eV</span>. Electron freed with KE = <span>'+keResult.toFixed(2)+' eV</span>');
+      }
+    }
+  }
+}
+
+// Main draw loop
+let lastT=0;
+function draw(ts){
+  const dt=Math.min((ts-lastT)/1000,0.05);
+  lastT=ts;
+  time+=dt;
+  
+  // Clear
+  ctx.fillStyle='#0a0e17';
+  ctx.fillRect(0,0,W,H);
+  
+  drawGrid();
+  drawAxis();
+  drawWell();
+  drawIonLine();
+  drawLevels();
+  drawNucleus();
+  drawEnergyArrow();
+  drawElectron();
+  drawPhotonWave();
+  drawFlash();
+  drawFreeElectron();
+  
+  updateAnimation(dt);
+  
+  requestAnimationFrame(draw);
+}
+
+// Events
+eslider.addEventListener('input',function(){
+  photonE=parseFloat(this.value);
+  eVal.textContent=photonE.toFixed(1)+' eV';
+  updateUI();
+});
+
+nSel.addEventListener('change',function(){
+  currentN=parseInt(this.value);
+  electronAnimE=En(currentN);
+  phase='idle';
+  fireBtn.disabled=false;
+  updateUI();
+});
+
+fireBtn.addEventListener('click',function(){
+  nSel.dataset.prevN=currentN;
+  fire();
+});
+
+wellTog.addEventListener('change',function(){
+  showWell=this.checked;
+});
+
+// Init
+photonE=parseFloat(eslider.value);
+updateUI();
+requestAnimationFrame(draw);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,708 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Evolution of Atomic Models</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{background:#0a0e17;color:#e2e8f0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',system-ui,sans-serif;display:flex;justify-content:center;align-items:flex-start;min-height:100vh;padding:12px;overflow-x:hidden;overflow-y:auto}
+#app{width:100%;max-width:720px;}
+.header{display:flex;align-items:center;justify-content:space-between;padding:10px 0;border-bottom:1px solid rgba(52,211,153,0.15);margin-bottom:8px}
+.header h1{font-size:14px;font-weight:600;color:#34d399;letter-spacing:0.5px;text-transform:uppercase}
+.view-btn{background:rgba(52,211,153,0.12);border:1px solid rgba(52,211,153,0.3);color:#34d399;padding:5px 12px;border-radius:4px;cursor:pointer;font-size:11px;font-family:inherit;transition:all 0.2s}
+.view-btn:hover{background:rgba(52,211,153,0.25)}
+.nav-row{display:flex;align-items:center;justify-content:center;gap:12px;margin-bottom:8px;}
+.nav-arrow{background:none;border:1px solid rgba(148,163,184,0.2);color:#94a3b8;width:30px;height:30px;border-radius:50%;cursor:pointer;font-size:16px;display:flex;align-items:center;justify-content:center;transition:all 0.2s;font-family:inherit}
+.nav-arrow:hover{border-color:#34d399;color:#34d399}
+.model-title{text-align:center;min-width:280px}
+.model-title .name{font-size:16px;font-weight:600;color:#e2e8f0}
+.model-title .year{font-size:11px;color:#94a3b8;margin-top:2px}
+.canvas-wrap{position:relative;width:100%;border-radius:8px;overflow:hidden;border:1px solid rgba(52,211,153,0.1);background:#080c14}
+canvas{display:block;width:100%;}
+.controls{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}
+.ctrl-btn{background:rgba(30,41,59,0.8);border:1px solid rgba(148,163,184,0.15);color:#94a3b8;padding:6px 14px;border-radius:5px;cursor:pointer;font-size:11px;font-family:inherit;transition:all 0.25s;flex:1;min-width:100px;text-align:center}
+.ctrl-btn:hover{border-color:rgba(52,211,153,0.4);color:#e2e8f0}
+.ctrl-btn.active{background:rgba(52,211,153,0.15);border-color:rgba(52,211,153,0.5);color:#34d399}
+.info-panel{margin-top:8px;padding:10px 14px;background:rgba(15,23,42,0.8);border-radius:6px;border:1px solid rgba(148,163,184,0.08);font-size:11.5px;line-height:1.6;color:#94a3b8}
+.info-panel .label{color:#34d399;font-weight:600;font-size:10px;text-transform:uppercase;letter-spacing:0.5px;margin-bottom:3px}
+.info-panel p{margin-bottom:6px}
+.spectrum-bar{margin-top:8px;padding:10px 14px;background:rgba(15,23,42,0.8);border-radius:6px;border:1px solid rgba(148,163,184,0.08)}
+.spectrum-bar .label{font-size:10px;color:#34d399;text-transform:uppercase;letter-spacing:0.5px;margin-bottom:6px;font-weight:600}
+.spectrum-row{display:flex;align-items:center;gap:8px;margin-bottom:4px;font-size:10px;color:#94a3b8}
+.spectrum-row .bar{flex:1;height:18px;border-radius:3px;overflow:hidden;background:#0f172a;position:relative}
+.timeline{display:flex;gap:4px;margin-top:8px;}
+.timeline .dot{width:8px;height:8px;border-radius:50%;background:rgba(148,163,184,0.2);cursor:pointer;transition:all 0.3s}
+.timeline .dot.active{background:#34d399;box-shadow:0 0 8px rgba(52,211,153,0.5)}
+.timeline .line{flex:1;height:1px;background:rgba(148,163,184,0.15);align-self:center}
+.comparison-grid .model-label{position:absolute;top:6px;left:8px;font-size:10px;color:#34d399;font-weight:600;z-index:2;pointer-events:none;text-shadow:0 1px 3px rgba(0,0,0,0.8)}
+</style>
+</head>
+<body>
+<div id="app">
+  <div class="header">
+    <h1>⚛ Atomic Models</h1>
+    <div style="display:flex;gap:6px;align-items:center">
+      <div class="timeline" id="timeline"></div>
+      <button class="view-btn" id="viewToggle">⊞ Compare</button>
+    </div>
+  </div>
+  <div class="nav-row" id="navRow">
+    <button class="nav-arrow" id="prevBtn">◂</button>
+    <div class="model-title" id="modelTitle"><div class="name"></div><div class="year"></div></div>
+    <button class="nav-arrow" id="nextBtn">▸</button>
+  </div>
+  <div class="canvas-wrap" id="canvasWrap">
+    <canvas id="mainCanvas"></canvas>
+  </div>
+  <div class="controls">
+    <button class="ctrl-btn" id="btnPredict">◈ Prediction</button>
+    <button class="ctrl-btn" id="btnObserve">◉ Observation</button>
+    <button class="ctrl-btn" id="btnExperiment">▶ Run Experiment</button>
+  </div>
+  <div class="spectrum-bar" id="spectrumPanel">
+    <div class="label">Hydrogen Emission Spectrum</div>
+    <div id="spectrumContent"></div>
+  </div>
+  <div class="info-panel" id="infoPanel"></div>
+</div>
+<script>
+const MODELS = [
+  {
+    name: "Thomson's Plum Pudding",
+    year: 1904,
+    scientist: "J.J. Thomson",
+    desc: "Electrons embedded in a uniform sphere of positive charge, like plums in a pudding.",
+    prediction: "Broad, continuous glow — no discrete spectral lines expected.",
+    observation: "Discrete spectral lines observed (Balmer series). Also, Rutherford's scattering showed massive deflections impossible in a diffuse charge.",
+    experiment: "Rutherford Gold Foil Scattering",
+    expDesc: "Alpha particles fired at gold foil. Thomson's model predicts minimal deflection, but ~1/8000 particles bounced back — 'as if you fired a shell at tissue paper and it came back.'",
+    color: '#34d399'
+  },
+  {
+    name: "Rutherford's Nuclear Model",
+    year: 1911,
+    scientist: "Ernest Rutherford",
+    desc: "Tiny, dense, positive nucleus with electrons orbiting like planets.",
+    prediction: "Classical electrodynamics predicts the electron should radiate energy continuously and spiral into the nucleus in ~10⁻¹¹ seconds. Atom should collapse.",
+    observation: "Atoms are stable. Emission spectra are discrete, not continuous.",
+    experiment: "Classical EM Spiral Collapse",
+    expDesc: "An accelerating charge radiates energy (Larmor radiation). The orbiting electron should continuously lose energy and spiral into the nucleus, emitting a continuous spectrum. Atoms should not exist.",
+    color: '#f472b6'
+  },
+  {
+    name: "Bohr's Quantized Orbits",
+    year: 1913,
+    scientist: "Niels Bohr",
+    desc: "Electrons restricted to discrete circular orbits with quantized angular momentum: L = nℏ.",
+    prediction: "Correctly predicts hydrogen spectral lines (Balmer, Lyman, Paschen series) with Eₙ = -13.6/n² eV.",
+    observation: "Correct lines for H, but fails for multi-electron atoms. Cannot explain fine structure, Zeeman effect, or chemical bonding.",
+    experiment: "Electron Transition n=3→2",
+    expDesc: "Electron drops from n=3 to n=2, emitting a photon at 656nm (Hα, red). Energy: ΔE = 13.6(1/4 - 1/9) = 1.89 eV. This correctly matches observation!",
+    color: '#60a5fa'
+  },
+  {
+    name: "Schrödinger's Quantum Model",
+    year: 1926,
+    scientist: "Erwin Schrödinger",
+    desc: "Electron described by wave function ψ(r,θ,φ). |ψ|² gives probability density. No definite orbits — only probability clouds (orbitals).",
+    prediction: "Correctly predicts all spectral lines, fine structure, orbital shapes (s, p, d, f), chemical bonding, and spatial probability distributions.",
+    observation: "Matches all experimental data. Foundation of modern chemistry and quantum physics.",
+    experiment: "Probability Cloud Visualization",
+    expDesc: "The 1s orbital ψ₁ₛ = (1/√π)(1/a₀)^(3/2) e^(-r/a₀). The probability of finding the electron peaks at r = a₀ (Bohr radius), but is spread over all space.",
+    color: '#a78bfa'
+  }
+];
+
+const BALMER = [
+  {n:3, lambda:656, color:'#ff4444', name:'Hα'},
+  {n:4, lambda:486, color:'#00ccff', name:'Hβ'},
+  {n:5, lambda:434, color:'#7744ff', name:'Hγ'},
+  {n:6, lambda:410, color:'#6622cc', name:'Hδ'}
+];
+
+let state = {
+  current: 0,
+  mode: 'single',
+  showMode: 'default', // default, prediction, observation
+  experimentRunning: false,
+  experimentProgress: 0,
+  time: 0,
+  thomson: { electrons: [], alphas: [], alphaTimer:0 },
+  rutherford: { angle: 0, radius: 1, spiraling: false, waves: [], collapsed: false },
+  bohr: { angle: 0, level: 3, targetLevel: 3, transitioning: false, transProgress: 0, photons: [] },
+  schrodinger: { points: [], orbital: '1s', showRadial: false }
+};
+
+const canvas = document.getElementById('mainCanvas');
+const ctx = canvas.getContext('2d');
+let W, H, dpr;
+
+function resize() {
+  const wrap = document.getElementById('canvasWrap');
+  const ww = wrap.clientWidth;
+  const hh = Math.round(ww * 9/16);
+  dpr = window.devicePixelRatio || 1;
+  canvas.width = ww * dpr;
+  canvas.height = hh * dpr;
+  canvas.style.height = hh + 'px';
+  W = canvas.width;
+  H = canvas.height;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  W = ww; H = hh;
+  initModelStates();
+}
+
+function initModelStates() {
+  // Thomson electrons
+  state.thomson.electrons = [];
+  const R = Math.min(W, H) * 0.22;
+  for (let i = 0; i < 20; i++) {
+    const a = Math.random() * Math.PI * 2;
+    const r = Math.random() * R * 0.85;
+    state.thomson.electrons.push({
+      x: W/2 + Math.cos(a)*r, y: H/2 + Math.sin(a)*r,
+      vx: (Math.random()-0.5)*0.5, vy: (Math.random()-0.5)*0.5
+    });
+  }
+  state.thomson.alphas = [];
+  // Schrodinger cloud
+  state.schrodinger.points = [];
+  for (let i = 0; i < 800; i++) {
+    const u = Math.random(), v = Math.random(), w2 = Math.random();
+    const r = -Math.log(1 - u * 0.95) * 30;
+    const theta = Math.acos(2*v - 1);
+    const phi = w2 * Math.PI * 2;
+    state.schrodinger.points.push({
+      x: r * Math.sin(theta) * Math.cos(phi),
+      y: r * Math.sin(theta) * Math.sin(phi),
+      z: r * Math.cos(theta),
+      r: r,
+      alpha: Math.exp(-r/25) * 0.8
+    });
+  }
+}
+
+function updateUI() {
+  const m = MODELS[state.current];
+  document.querySelector('#modelTitle .name').textContent = m.name;
+  document.querySelector('#modelTitle .year').textContent = m.scientist + ' · ' + m.year;
+  document.getElementById('navRow').style.display = state.mode === 'single' ? 'flex' : 'none';
+  document.getElementById('viewToggle').textContent = state.mode === 'single' ? '⊞ Compare' : '◻ Single';
+  document.getElementById('btnPredict').classList.toggle('active', state.showMode === 'prediction');
+  document.getElementById('btnObserve').classList.toggle('active', state.showMode === 'observation');
+  document.getElementById('btnExperiment').classList.toggle('active', state.experimentRunning);
+  document.getElementById('btnExperiment').textContent = state.experimentRunning ? '■ Stop' : '▶ ' + m.experiment;
+  // Timeline
+  const tl = document.getElementById('timeline');
+  tl.innerHTML = '';
+  for (let i = 0; i < 4; i++) {
+    if (i > 0) { const ln = document.createElement('div'); ln.className='line'; tl.appendChild(ln); }
+    const d = document.createElement('div');
+    d.className = 'dot' + (i === state.current ? ' active' : '');
+    d.onclick = () => { state.current = i; state.experimentRunning = false; state.experimentProgress = 0; state.showMode='default'; resetExperiments(); updateUI(); };
+    tl.appendChild(d);
+  }
+  // Info
+  const ip = document.getElementById('infoPanel');
+  let info = `<div class="label">${m.name} (${m.year})</div><p>${m.desc}</p>`;
+  if (state.showMode === 'prediction') info += `<p><span style="color:#fbbf24">⚡ Prediction:</span> ${m.prediction}</p>`;
+  if (state.showMode === 'observation') info += `<p><span style="color:#f472b6">◉ Observation:</span> ${m.observation}</p>`;
+  if (state.experimentRunning) info += `<p><span style="color:#34d399">▶ ${m.experiment}:</span> ${m.expDesc}</p>`;
+  ip.innerHTML = info;
+  // Spectrum
+  updateSpectrum();
+}
+
+function updateSpectrum() {
+  const sc = document.getElementById('spectrumContent');
+  const i = state.mode === 'single' ? state.current : -1;
+  let html = '';
+  if (i === 0 || state.mode === 'comparison') {
+    html += `<div class="spectrum-row"><span style="width:80px">Thomson</span><div class="bar"><canvas id="specThomson" width="500" height="18" style="width:100%;height:18px"></canvas></div></div>`;
+  }
+  if (i === 1 || state.mode === 'comparison') {
+    html += `<div class="spectrum-row"><span style="width:80px">Rutherford</span><div class="bar"><canvas id="specRutherford" width="500" height="18" style="width:100%;height:18px"></canvas></div></div>`;
+  }
+  if (i === 2 || i === 3 || state.mode === 'comparison') {
+    html += `<div class="spectrum-row"><span style="width:80px">${i===2?'Bohr':'Quantum'}</span><div class="bar"><canvas id="specBohr" width="500" height="18" style="width:100%;height:18px"></canvas></div></div>`;
+  }
+  html += `<div class="spectrum-row"><span style="width:80px;color:#34d399">Observed</span><div class="bar"><canvas id="specObserved" width="500" height="18" style="width:100%;height:18px"></canvas></div></div>`;
+  sc.innerHTML = html;
+  requestAnimationFrame(drawSpectra);
+}
+
+function drawSpectra() {
+  function drawLines(canvasId, type) {
+    const c = document.getElementById(canvasId);
+    if (!c) return;
+    const x = c.getContext('2d');
+    x.clearRect(0,0,500,18);
+    if (type === 'thomson') {
+      const g = x.createLinearGradient(50,0,450,0);
+      g.addColorStop(0,'rgba(100,50,200,0.4)');
+      g.addColorStop(0.3,'rgba(0,150,255,0.3)');
+      g.addColorStop(0.5,'rgba(0,200,100,0.25)');
+      g.addColorStop(0.7,'rgba(255,200,0,0.3)');
+      g.addColorStop(1,'rgba(255,50,50,0.4)');
+      x.fillStyle = g; x.fillRect(30,2,440,14);
+    } else if (type === 'rutherford') {
+      const g = x.createLinearGradient(50,0,450,0);
+      g.addColorStop(0,'rgba(100,50,200,0.5)');
+      g.addColorStop(0.3,'rgba(0,150,255,0.4)');
+      g.addColorStop(0.5,'rgba(0,200,100,0.35)');
+      g.addColorStop(0.7,'rgba(255,200,0,0.4)');
+      g.addColorStop(1,'rgba(255,50,50,0.5)');
+      x.fillStyle = g; x.fillRect(30,2,440,14);
+      x.fillStyle='rgba(255,255,255,0.15)'; x.font='9px sans-serif'; x.fillText('continuous (collapse)',160,12);
+    } else if (type === 'bohr' || type === 'observed') {
+      BALMER.forEach(b => {
+        const pos = 30 + ((b.lambda - 380) / (700 - 380)) * 440;
+        x.fillStyle = b.color;
+        x.shadowColor = b.color;
+        x.shadowBlur = type==='observed'? 6:4;
+        x.fillRect(pos-1.5, 1, 3, 16);
+        x.shadowBlur = 0;
+        x.fillStyle = 'rgba(255,255,255,0.5)';
+        x.font = '7px sans-serif';
+        x.fillText(b.name, pos-6, 16);
+      });
+    }
+  }
+  drawLines('specThomson','thomson');
+  drawLines('specRutherford','rutherford');
+  drawLines('specBohr','bohr');
+  drawLines('specObserved','observed');
+}
+
+function resetExperiments() {
+  state.thomson.alphas = [];
+  state.thomson.alphaTimer = 0;
+  state.rutherford.spiraling = false;
+  state.rutherford.radius = 1;
+  state.rutherford.collapsed = false;
+  state.rutherford.waves = [];
+  state.bohr.transitioning = false;
+  state.bohr.photons = [];
+  state.bohr.level = 3;
+  state.experimentProgress = 0;
+}
+
+// ========= DRAWING FUNCTIONS =========
+
+function drawThomson(x, y, w, h, t, isSmall) {
+  ctx.save();
+  ctx.beginPath(); ctx.rect(x,y,w,h); ctx.clip();
+  const cx = x+w/2, cy = y+h/2;
+  const R = Math.min(w,h)*0.3;
+  // Background grid
+  drawGrid(x,y,w,h);
+  // Positive sphere
+  const grad = ctx.createRadialGradient(cx,cy,0,cx,cy,R);
+  grad.addColorStop(0,'rgba(52,211,153,0.12)');
+  grad.addColorStop(0.7,'rgba(52,211,153,0.06)');
+  grad.addColorStop(1,'rgba(52,211,153,0.01)');
+  ctx.fillStyle = grad;
+  ctx.beginPath(); ctx.arc(cx,cy,R,0,Math.PI*2); ctx.fill();
+  ctx.strokeStyle = 'rgba(52,211,153,0.25)';
+  ctx.lineWidth = 1;
+  ctx.setLineDash([3,3]); ctx.stroke(); ctx.setLineDash([]);
+  // Label
+  if (!isSmall) {
+    ctx.fillStyle='rgba(52,211,153,0.4)'; ctx.font='10px sans-serif'; ctx.textAlign='center';
+    ctx.fillText('Uniform + charge',cx,cy+R+16); ctx.textAlign='left';
+  }
+  // Electrons
+  state.thomson.electrons.forEach((e,i) => {
+    e.vx += (Math.random()-0.5)*0.3;
+    e.vy += (Math.random()-0.5)*0.3;
+    e.vx *= 0.95; e.vy *= 0.95;
+    e.x += e.vx; e.y += e.vy;
+    const dx = e.x-cx, dy = e.y-cy;
+    const dist = Math.sqrt(dx*dx+dy*dy);
+    if (dist > R-6) { e.x=cx+dx/dist*(R-8); e.y=cy+dy/dist*(R-8); e.vx*=-0.5; e.vy*=-0.5; }
+    ctx.fillStyle='rgba(96,165,250,0.3)'; ctx.beginPath(); ctx.arc(e.x,e.y,6,0,Math.PI*2); ctx.fill();
+    ctx.fillStyle='#60a5fa'; ctx.beginPath(); ctx.arc(e.x,e.y,3,0,Math.PI*2); ctx.fill();
+  });
+  // Alpha scattering experiment
+  if (state.experimentRunning && state.current === 0) {
+    state.thomson.alphaTimer++;
+    if (state.thomson.alphaTimer % 20 === 0 && state.thomson.alphas.length < 30) {
+      const ay = cy + (Math.random()-0.5)*R*1.8;
+      const willBounce = Math.random() < 0.12;
+      state.thomson.alphas.push({x: x+10, y: ay, vx: 2.5, vy: 0, bounce: willBounce, bounced: false, trail:[]});
+    }
+    state.thomson.alphas.forEach(a => {
+      a.trail.push({x:a.x,y:a.y});
+      if (a.trail.length>30) a.trail.shift();
+      if (a.bounce && !a.bounced) {
+        const adx=a.x-cx, ady=a.y-cy;
+        const adist=Math.sqrt(adx*adx+ady*ady);
+        if (adist < R*0.3) {
+          a.vx = -2 + (Math.random()-0.5);
+          a.vy = (Math.random()-0.5)*3;
+          a.bounced = true;
+        }
+      }
+      a.x += a.vx; a.y += a.vy;
+      // Draw trail
+      ctx.strokeStyle = a.bounced ? 'rgba(244,114,182,0.4)' : 'rgba(251,191,36,0.3)';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      a.trail.forEach((p,i) => { i===0?ctx.moveTo(p.x,p.y):ctx.lineTo(p.x,p.y); });
+      ctx.lineTo(a.x,a.y); ctx.stroke();
+      ctx.fillStyle = a.bounced ? '#f472b6' : '#fbbf24';
+      ctx.beginPath(); ctx.arc(a.x,a.y,3,0,Math.PI*2); ctx.fill();
+    });
+    state.thomson.alphas = state.thomson.alphas.filter(a => a.x > x-20 && a.x < x+w+20 && a.y > y-20 && a.y < y+h+20);
+    if (!isSmall) {
+      ctx.fillStyle='#fbbf24'; ctx.font='10px sans-serif'; ctx.textAlign='left';
+      ctx.fillText('α particles →',x+10,y+20);
+      ctx.fillStyle='#f472b6';
+      ctx.fillText('✗ Some bounce back!',x+10,y+35);
+    }
+  }
+  // Prediction overlay
+  if (state.showMode==='prediction' && (state.current===0||state.mode==='comparison')) {
+    ctx.fillStyle='rgba(251,191,36,0.08)'; ctx.fillRect(x,y,w,h);
+    if(!isSmall){ctx.fillStyle='#fbbf24';ctx.font='11px sans-serif';ctx.textAlign='center';ctx.fillText('Predicts: Broad continuous glow',cx,y+h-12);ctx.textAlign='left';}
+  }
+  if (state.showMode==='observation' && (state.current===0||state.mode==='comparison')) {
+    ctx.fillStyle='rgba(244,114,182,0.08)'; ctx.fillRect(x,y,w,h);
+    if(!isSmall){ctx.fillStyle='#f472b6';ctx.font='11px sans-serif';ctx.textAlign='center';ctx.fillText('Observed: Discrete lines + large-angle scattering',cx,y+h-12);ctx.textAlign='left';}
+  }
+  ctx.restore();
+}
+
+function drawRutherford(x, y, w, h, t, isSmall) {
+  ctx.save();
+  ctx.beginPath(); ctx.rect(x,y,w,h); ctx.clip();
+  const cx = x+w/2, cy = y+h/2;
+  drawGrid(x,y,w,h);
+  // Nucleus
+  const nGrad = ctx.createRadialGradient(cx,cy,0,cx,cy,12);
+  nGrad.addColorStop(0,'#f472b6');
+  nGrad.addColorStop(0.5,'rgba(244,114,182,0.6)');
+  nGrad.addColorStop(1,'rgba(244,114,182,0)');
+  ctx.fillStyle=nGrad; ctx.beginPath(); ctx.arc(cx,cy,12,0,Math.PI*2); ctx.fill();
+  ctx.fillStyle='#f472b6'; ctx.beginPath(); ctx.arc(cx,cy,4,0,Math.PI*2); ctx.fill();
+  if (!isSmall) { ctx.fillStyle='rgba(244,114,182,0.5)';ctx.font='9px sans-serif';ctx.textAlign='center';ctx.fillText('nucleus',cx,cy+20);ctx.textAlign='left'; }
+  // Electron orbit
+  const orbitR = Math.min(w,h)*0.3;
+  if (state.experimentRunning && state.current === 1) {
+    // Spiral collapse
+    if (!state.rutherford.collapsed) {
+      state.rutherford.radius = Math.max(0.05, state.rutherford.radius - 0.003);
+      if (state.rutherford.radius < 0.08) state.rutherford.collapsed = true;
+    }
+    const curR = orbitR * state.rutherford.radius;
+    state.rutherford.angle += 0.04 + (1-state.rutherford.radius)*0.15;
+    // Draw spiral trail
+    ctx.strokeStyle='rgba(96,165,250,0.15)'; ctx.lineWidth=1;
+    ctx.beginPath();
+    for (let a=0;a<60;a++) {
+      const fa = state.rutherford.angle - a*0.1;
+      const fr = curR + a*0.5;
+      const px = cx+Math.cos(fa)*Math.min(fr,orbitR);
+      const py = cy+Math.sin(fa)*Math.min(fr,orbitR);
+      a===0?ctx.moveTo(px,py):ctx.lineTo(px,py);
+    }
+    ctx.stroke();
+    // Radiation waves
+    if (state.rutherford.radius < 0.9 && t%8===0) {
+      state.rutherford.waves.push({x:cx+Math.cos(state.rutherford.angle)*curR,y:cy+Math.sin(state.rutherford.angle)*curR,r:0,alpha:0.5});
+    }
+    state.rutherford.waves.forEach(w2 => { w2.r+=1.5; w2.alpha*=0.97; });
+    state.rutherford.waves = state.rutherford.waves.filter(w2=>w2.alpha>0.02);
+    state.rutherford.waves.forEach(w2 => {
+      ctx.strokeStyle=`rgba(251,191,36,${w2.alpha})`; ctx.lineWidth=1;
+      ctx.beginPath(); ctx.arc(w2.x,w2.y,w2.r,0,Math.PI*2); ctx.stroke();
+    });
+    // Electron
+    const ex = cx+Math.cos(state.rutherford.angle)*curR;
+    const ey = cy+Math.sin(state.rutherford.angle)*curR;
+    ctx.fillStyle='rgba(96,165,250,0.3)'; ctx.beginPath(); ctx.arc(ex,ey,7,0,Math.PI*2); ctx.fill();
+    ctx.fillStyle='#60a5fa'; ctx.beginPath(); ctx.arc(ex,ey,4,0,Math.PI*2); ctx.fill();
+    if (!isSmall) {
+      ctx.fillStyle='#fbbf24';ctx.font='10px sans-serif';ctx.textAlign='left';
+      ctx.fillText('⚡ Radiating energy...',x+10,y+20);
+      if (state.rutherford.collapsed) {
+        ctx.fillStyle='#f472b6';ctx.fillText('✗ COLLAPSED! (~10⁻¹¹s)',x+10,y+35);
+      } else {
+        ctx.fillText('Electron spiraling inward',x+10,y+35);
+      }
+    }
+  } else {
+    // Normal orbit
+    ctx.strokeStyle='rgba(96,165,250,0.15)';ctx.lineWidth=1;
+    ctx.beginPath();ctx.arc(cx,cy,orbitR,0,Math.PI*2);ctx.stroke();
+    state.rutherford.angle += 0.03;
+    const ex = cx+Math.cos(state.rutherford.angle)*orbitR;
+    const ey = cy+Math.sin(state.rutherford.angle)*orbitR;
+    ctx.fillStyle='rgba(96,165,250,0.3)';ctx.beginPath();ctx.arc(ex,ey,7,0,Math.PI*2);ctx.fill();
+    ctx.fillStyle='#60a5fa';ctx.beginPath();ctx.arc(ex,ey,4,0,Math.PI*2);ctx.fill();
+    if(!isSmall){ctx.fillStyle='rgba(96,165,250,0.4)';ctx.font='9px sans-serif';ctx.textAlign='center';ctx.fillText('e⁻ classical orbit',cx,cy-orbitR-8);ctx.textAlign='left';}
+  }
+  if (state.showMode==='prediction'&&(state.current===1||state.mode==='comparison')) {
+    ctx.fillStyle='rgba(251,191,36,0.08)';ctx.fillRect(x,y,w,h);
+    if(!isSmall){ctx.fillStyle='#fbbf24';ctx.font='11px sans-serif';ctx.textAlign='center';ctx.fillText('Predicts: Continuous spectrum → atomic collapse',cx,y+h-12);ctx.textAlign='left';}
+  }
+  if (state.showMode==='observation'&&(state.current===1||state.mode==='comparison')) {
+    ctx.fillStyle='rgba(244,114,182,0.08)';ctx.fillRect(x,y,w,h);
+    if(!isSmall){ctx.fillStyle='#f472b6';ctx.font='11px sans-serif';ctx.textAlign='center';ctx.fillText('Observed: Atoms are stable with discrete spectra',cx,y+h-12);ctx.textAlign='left';}
+  }
+  ctx.restore();
+}
+
+function drawBohr(x, y, w, h, t, isSmall) {
+  ctx.save();
+  ctx.beginPath(); ctx.rect(x,y,w,h); ctx.clip();
+  const cx = x+w/2, cy = y+h/2;
+  drawGrid(x,y,w,h);
+  // Nucleus
+  ctx.fillStyle='rgba(96,165,250,0.3)';ctx.beginPath();ctx.arc(cx,cy,8,0,Math.PI*2);ctx.fill();
+  ctx.fillStyle='#60a5fa';ctx.beginPath();ctx.arc(cx,cy,3,0,Math.PI*2);ctx.fill();
+  // Orbits n=1,2,3,4
+  const rBase = Math.min(w,h)*0.08;
+  const levels = [1,2,3,4];
+  levels.forEach(n => {
+    const r = rBase * n * n * 0.28;
+    if (r > Math.min(w,h)*0.45) return;
+    ctx.strokeStyle = `rgba(148,163,184,${n===state.bohr.level?0.4:0.1})`;
+    ctx.lineWidth = n===state.bohr.level?1.5:0.8;
+    ctx.beginPath(); ctx.arc(cx,cy,r,0,Math.PI*2); ctx.stroke();
+    if (!isSmall) {
+      ctx.fillStyle=`rgba(148,163,184,${n===state.bohr.level?0.6:0.25})`;
+      ctx.font='9px sans-serif';ctx.textAlign='left';
+      ctx.fillText('n='+n,cx+r+4,cy-2);
+    }
+    // Energy labels
+    if (!isSmall) {
+      const E = (-13.6/(n*n)).toFixed(1);
+      ctx.fillStyle='rgba(148,163,184,0.3)';ctx.font='8px sans-serif';ctx.textAlign='right';
+      ctx.fillText(E+' eV',cx-r-4,cy+3);
+      ctx.textAlign='left';
+    }
+  });
+  // Electron
+  const curLevel = state.bohr.level;
+  const curR = rBase * curLevel * curLevel * 0.28;
+  state.bohr.angle += 0.04 / curLevel;
+  // Transition animation
+  if (state.experimentRunning && state.current === 2) {
+    if (!state.bohr.transitioning && t % 120 < 2) {
+      state.bohr.transitioning = true;
+      state.bohr.transProgress = 0;
+      state.bohr.targetLevel = state.bohr.level === 2 ? 3 : state.bohr.level - 1;
+    }
+    if (state.bohr.transitioning) {
+      state.bohr.transProgress += 0.02;
+      if (state.bohr.transProgress >= 1) {
+        const fromLevel = state.bohr.level;
+        state.bohr.level = state.bohr.targetLevel;
+        state.bohr.transitioning = false;
+        // Emit photon
+        if (state.bohr.targetLevel < fromLevel) {
+          const fromR = rBase*fromLevel*fromLevel*0.28;
+          const ang = state.bohr.angle;
+          const bIdx = BALMER.findIndex(b=>b.n===fromLevel);
+          const pColor = bIdx>=0?BALMER[bIdx].color:'#60a5fa';
+          state.bohr.photons.push({x:cx+Math.cos(ang)*fromR,y:cy+Math.sin(ang)*fromR,vx:Math.cos(ang+Math.PI/2)*2,vy:Math.sin(ang+Math.PI/2)*2,color:pColor,alpha:1,wave:0});
+        }
+      }
+    }
+  }
+  let drawR = curR;
+  if (state.bohr.transitioning) {
+    const targetR = rBase * state.bohr.targetLevel * state.bohr.targetLevel * 0.28;
+    drawR = curR + (targetR - curR) * state.bohr.transProgress;
+  }
+  const ex = cx + Math.cos(state.bohr.angle)*drawR;
+  const ey = cy + Math.sin(state.bohr.angle)*drawR;
+  ctx.fillStyle='rgba(52,211,153,0.3)';ctx.beginPath();ctx.arc(ex,ey,8,0,Math.PI*2);ctx.fill();
+  ctx.fillStyle='#34d399';ctx.beginPath();ctx.arc(ex,ey,4,0,Math.PI*2);ctx.fill();
+  // Photons
+  state.bohr.photons.forEach(p => {
+    p.x+=p.vx; p.y+=p.vy; p.alpha*=0.99; p.wave+=0.3;
+    ctx.strokeStyle=p.color; ctx.lineWidth=2; ctx.globalAlpha=p.alpha;
+    ctx.beginPath();
+    for(let i=0;i<12;i++) {
+      const px=p.x-p.vx*i*1.5;
+      const py=p.y-p.vy*i*1.5+Math.sin(p.wave+i*0.8)*4;
+      i===0?ctx.moveTo(px,py):ctx.lineTo(px,py);
+    }
+    ctx.stroke(); ctx.globalAlpha=1;
+  });
+  state.bohr.photons=state.bohr.photons.filter(p=>p.alpha>0.05&&p.x>x-50&&p.x<x+w+50&&p.y>y-50&&p.y<y+h+50);
+  if (state.showMode==='prediction'&&(state.current===2||state.mode==='comparison')) {
+    ctx.fillStyle='rgba(52,211,153,0.08)';ctx.fillRect(x,y,w,h);
+    if(!isSmall){ctx.fillStyle='#34d399';ctx.font='11px sans-serif';ctx.textAlign='center';ctx.fillText('Predicts: Correct H lines! But fails for He, fine structure...',cx,y+h-12);ctx.textAlign='left';}
+  }
+  if (state.showMode==='observation'&&(state.current===2||state.mode==='comparison')) {
+    ctx.fillStyle='rgba(244,114,182,0.08)';ctx.fillRect(x,y,w,h);
+    if(!isSmall){ctx.fillStyle='#f472b6';ctx.font='11px sans-serif';ctx.textAlign='center';ctx.fillText('Observed: Correct lines, wrong spatial picture',cx,y+h-12);ctx.textAlign='left';}
+  }
+  ctx.restore();
+}
+
+function drawSchrodinger(x, y, w, h, t, isSmall) {
+  ctx.save();
+  ctx.beginPath(); ctx.rect(x,y,w,h); ctx.clip();
+  const cx = x+w/2, cy = y+h/2;
+  drawGrid(x,y,w,h);
+  // Probability cloud
+  const sc = Math.min(w,h)/200;
+  const rotAngle = t * 0.003;
+  state.schrodinger.points.forEach(p => {
+    const rx = p.x * Math.cos(rotAngle) - p.z * Math.sin(rotAngle);
+    const rz = p.x * Math.sin(rotAngle) + p.z * Math.cos(rotAngle);
+    const depth = (rz + 100) / 200;
+    const px = cx + rx * sc * 2.5;
+    const py = cy + p.y * sc * 2.5;
+    const sz = 1 + depth;
+    const alpha = p.alpha * (0.3 + depth * 0.5);
+    if (alpha < 0.02) return;
+    ctx.fillStyle = `rgba(167,139,250,${alpha})`;
+    ctx.beginPath(); ctx.arc(px,py,sz,0,Math.PI*2); ctx.fill();
+  });
+  // Nucleus dot
+  ctx.fillStyle='rgba(251,191,36,0.6)';ctx.beginPath();ctx.arc(cx,cy,3,0,Math.PI*2);ctx.fill();
+  // Radial distribution on the right side if not small
+  if (!isSmall || state.mode==='single') {
+    const graphX = x+w*0.7, graphY = y+h*0.15, graphW = w*0.25, graphH = h*0.35;
+    ctx.strokeStyle='rgba(148,163,184,0.2)';ctx.lineWidth=0.5;
+    ctx.strokeRect(graphX,graphY,graphW,graphH);
+    ctx.fillStyle='rgba(148,163,184,0.3)';ctx.font='8px sans-serif';ctx.textAlign='center';
+    ctx.fillText('P(r)',graphX-8,graphY+graphH/2);
+    ctx.fillText('r/a₀',graphX+graphW/2,graphY+graphH+10);
+    // Draw P(r) = r² |R(r)|² for 1s
+    ctx.strokeStyle='#a78bfa';ctx.lineWidth=1.5;
+    ctx.beginPath();
+    for (let i=0;i<=50;i++) {
+      const rn = i/10; // r in units of a0
+      const Pr = 4*rn*rn*Math.exp(-2*rn); // radial probability for 1s
+      const px = graphX + (i/50)*graphW;
+      const py = graphY + graphH - Pr * graphH * 1.8;
+      i===0?ctx.moveTo(px,py):ctx.lineTo(px,py);
+    }
+    ctx.stroke();
+    // Mark peak at r=a0
+    const peakX = graphX + (10/50)*graphW;
+    const peakPr = 4*1*Math.exp(-2);
+    const peakY = graphY + graphH - peakPr*graphH*1.8;
+    ctx.fillStyle='#a78bfa'; ctx.beginPath(); ctx.arc(peakX,peakY,3,0,Math.PI*2); ctx.fill();
+    ctx.fillStyle='rgba(167,139,250,0.6)';ctx.font='8px sans-serif';ctx.textAlign='left';
+    ctx.fillText('a₀',peakX+5,peakY-4);
+  }
+  if (!isSmall) {
+    ctx.fillStyle='rgba(167,139,250,0.5)';ctx.font='10px sans-serif';ctx.textAlign='center';
+    ctx.fillText('|ψ₁ₛ|² probability density',cx-w*0.1,y+20);ctx.textAlign='left';
+  }
+  // Experiment: show orbital comparison
+  if (state.experimentRunning && state.current === 3 && !isSmall) {
+    ctx.fillStyle='rgba(10,14,23,0.7)'; ctx.fillRect(x+8,y+h-55,170,48); 
+    ctx.strokeStyle='rgba(167,139,250,0.3)';ctx.strokeRect(x+8,y+h-55,170,48);
+    ctx.fillStyle='#a78bfa';ctx.font='9px sans-serif';
+    ctx.fillText('ψ₁ₛ: spherical, peaks at a₀',x+14,y+h-40);
+    ctx.fillText('ψ₂ₛ: spherical, radial node',x+14,y+h-28);
+    ctx.fillText('ψ₂ₚ: dumbbell shaped',x+14,y+h-16);
+  }
+  if (state.showMode==='prediction'&&(state.current===3||state.mode==='comparison')) {
+    ctx.fillStyle='rgba(52,211,153,0.08)';ctx.fillRect(x,y,w,h);
+    if(!isSmall){ctx.fillStyle='#34d399';ctx.font='11px sans-serif';ctx.textAlign='center';ctx.fillText('Predicts: Correct lines + spatial distribution ✓',cx,y+h-12);ctx.textAlign='left';}
+  }
+  if (state.showMode==='observation'&&(state.current===3||state.mode==='comparison')) {
+    ctx.fillStyle='rgba(52,211,153,0.08)';ctx.fillRect(x,y,w,h);
+    if(!isSmall){ctx.fillStyle='#34d399';ctx.font='11px sans-serif';ctx.textAlign='center';ctx.fillText('Matches ALL experimental data ✓✓',cx,y+h-12);ctx.textAlign='left';}
+  }
+  ctx.restore();
+}
+
+function drawGrid(x,y,w,h) {
+  ctx.strokeStyle='rgba(148,163,184,0.04)';
+  ctx.lineWidth=0.5;
+  const step=30;
+  for(let gx=x+step;gx<x+w;gx+=step){ctx.beginPath();ctx.moveTo(gx,y);ctx.lineTo(gx,y+h);ctx.stroke();}
+  for(let gy=y+step;gy<y+h;gy+=step){ctx.beginPath();ctx.moveTo(x,gy);ctx.lineTo(x+w,gy);ctx.stroke();}
+}
+
+function drawModelLabel(x,y,w,idx) {
+  ctx.fillStyle='rgba(10,14,23,0.6)';ctx.fillRect(x,y,w,22);
+  ctx.fillStyle=MODELS[idx].color;ctx.font='bold 10px sans-serif';ctx.textAlign='left';
+  ctx.fillText(MODELS[idx].name+' ('+MODELS[idx].year+')',x+8,y+14);
+}
+
+// Main render
+function render() {
+  ctx.clearRect(0,0,W*dpr,H*dpr);
+  ctx.fillStyle='#0a0e17';
+  ctx.fillRect(0,0,W,H);
+  state.time++;
+  if (state.mode === 'single') {
+    const drawFuncs = [drawThomson, drawRutherford, drawBohr, drawSchrodinger];
+    drawFuncs[state.current](0, 0, W, H, state.time, false);
+  } else {
+    const hw = W/2, hh = H/2;
+    // Dividers
+    ctx.strokeStyle='rgba(148,163,184,0.1)'; ctx.lineWidth=1;
+    ctx.beginPath();ctx.moveTo(hw,0);ctx.lineTo(hw,H);ctx.stroke();
+    ctx.beginPath();ctx.moveTo(0,hh);ctx.lineTo(W,hh);ctx.stroke();
+    drawThomson(0,0,hw,hh,state.time,true);
+    drawRutherford(hw,0,hw,hh,state.time,true);
+    drawBohr(0,hh,hw,hh,state.time,true);
+    drawSchrodinger(hw,hh,hw,hh,state.time,true);
+    drawModelLabel(0,0,hw,0);
+    drawModelLabel(hw,0,hw,1);
+    drawModelLabel(0,hh,hw,2);
+    drawModelLabel(hw,hh,hw,3);
+  }
+  requestAnimationFrame(render);
+}
+
+// Events
+document.getElementById('prevBtn').onclick = () => {
+  state.current = (state.current+3)%4;
+  state.experimentRunning=false; state.showMode='default'; resetExperiments(); updateUI();
+};
+document.getElementById('nextBtn').onclick = () => {
+  state.current = (state.current+1)%4;
+  state.experimentRunning=false; state.showMode='default'; resetExperiments(); updateUI();
+};
+document.getElementById('viewToggle').onclick = () => {
+  state.mode = state.mode==='single'?'comparison':'single';
+  state.experimentRunning=false; state.showMode='default'; resetExperiments(); updateUI();
+};
+document.getElementById('btnPredict').onclick = () => {
+  state.showMode = state.showMode==='prediction'?'default':'prediction'; updateUI();
+};
+document.getElementById('btnObserve').onclick = () => {
+  state.showMode = state.showMode==='observation'?'default':'observation'; updateUI();
+};
+document.getElementById('btnExperiment').onclick = () => {
+  state.experimentRunning = !state.experimentRunning;
+  if (!state.experimentRunning) resetExperiments();
+  else {
+    resetExperiments();
+    state.experimentRunning = true;
+    if (state.current===1) state.rutherford.spiraling = true;
+  }
+  updateUI();
+};
+
+// Keyboard
+document.addEventListener('keydown', e => {
+  if (e.key==='ArrowLeft') document.getElementById('prevBtn').click();
+  if (e.key==='ArrowRight') document.getElementById('nextBtn').click();
+  if (e.key==='p') document.getElementById('btnPredict').click();
+  if (e.key==='o') document.getElementById('btnObserve').click();
+  if (e.key===' ') { e.preventDefault(); document.getElementById('btnExperiment').click(); }
+});
+
+// Init
+window.addEventListener('resize', resize);
+resize();
+updateUI();
+render();
+</script>
+</body>
+</html>

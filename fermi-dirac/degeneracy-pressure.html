@@ -1,0 +1,529 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Electron Degeneracy Pressure in White Dwarfs</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{background:#0a0e17;color:#e2e8f0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',system-ui,sans-serif;display:flex;justify-content:center;padding:16px 12px;min-height:100vh}
+#app{max-width:720px;width:100%}
+.title{text-align:center;margin-bottom:12px}
+.title h1{font-size:17px;font-weight:600;color:#e2e8f0;letter-spacing:-0.01em}
+.title p{font-size:11.5px;color:#94a3b8;margin-top:3px;line-height:1.45}
+canvas{width:100%;display:block;border-radius:8px;background:#0f1623;border:1px solid rgba(148,163,184,0.08)}
+.controls{display:flex;gap:12px;margin-top:10px;align-items:stretch}
+.cg{flex:1;background:rgba(15,22,35,0.9);border:1px solid rgba(148,163,184,0.08);border-radius:6px;padding:10px 14px}
+.cg label{display:block;font-size:10px;color:#94a3b8;text-transform:uppercase;letter-spacing:0.06em;margin-bottom:6px}
+.sr{display:flex;align-items:center;gap:10px}
+.sr input[type=range]{flex:1;-webkit-appearance:none;height:4px;background:#1e293b;border-radius:2px;outline:none}
+.sr input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:14px;height:14px;border-radius:50%;background:#34d399;cursor:pointer;border:2px solid #0a0e17}
+.sv{font-size:13px;font-weight:600;color:#34d399;min-width:68px;text-align:right;font-variant-numeric:tabular-nums}
+.tr{display:flex;align-items:center;gap:10px;margin-top:2px}
+.tg{position:relative;width:36px;height:20px;cursor:pointer;flex-shrink:0}
+.tg input{opacity:0;width:0;height:0;position:absolute}
+.tk{position:absolute;inset:0;background:#1e293b;border-radius:10px;transition:background .2s}
+.tg input:checked~.tk{background:#ef6060}
+.tn{position:absolute;top:2px;left:2px;width:16px;height:16px;background:#e2e8f0;border-radius:50%;transition:left .2s}
+.tg input:checked~.tn{left:18px}
+.tl{font-size:11.5px;color:#94a3b8;line-height:1.3}
+.readouts{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:10px}
+.ro{background:rgba(15,22,35,0.9);border:1px solid rgba(148,163,184,0.08);border-radius:6px;padding:8px 10px}
+.ro .rl{font-size:9.5px;color:#64748b;text-transform:uppercase;letter-spacing:0.05em}
+.ro .rv{font-size:13px;font-weight:600;color:#e2e8f0;margin-top:2px;font-variant-numeric:tabular-nums}
+.ro .rv .ru{font-size:9.5px;color:#64748b;font-weight:400}
+.ro .rv.st-ok{color:#34d399}
+.ro .rv.st-warn{color:#d4a853}
+.ro .rv.st-crit{color:#ef6060}
+@media(max-width:540px){.readouts{grid-template-columns:repeat(2,1fr)}.controls{flex-direction:column}}
+</style>
+</head>
+<body>
+<div id="app">
+<div class="title">
+<h1>Electron Degeneracy Pressure in White Dwarfs</h1>
+<p>Fermi–Dirac statistics create quantum pressure supporting white dwarfs against gravitational collapse</p>
+</div>
+<canvas id="c"></canvas>
+<div class="controls">
+<div class="cg">
+<label>Stellar Mass</label>
+<div class="sr">
+<input type="range" id="massSlider" min="0.20" max="1.60" step="0.01" value="0.60">
+<span class="sv" id="massVal">0.60 M☉</span>
+</div>
+</div>
+<div class="cg">
+<label>Gas Model</label>
+<div class="tr">
+<label class="tg"><input type="checkbox" id="classToggle"><span class="tk"></span><span class="tn"></span></label>
+<span class="tl" id="modelLbl">Quantum (Fermi–Dirac)</span>
+</div>
+</div>
+</div>
+<div class="readouts">
+<div class="ro"><div class="rl">Radius</div><div class="rv" id="roR">—</div></div>
+<div class="ro"><div class="rl">Density</div><div class="rv" id="roD">—</div></div>
+<div class="ro"><div class="rl">Fermi Energy</div><div class="rv" id="roE">—</div></div>
+<div class="ro"><div class="rl">Electron n<sub>e</sub></div><div class="rv" id="roN">—</div></div>
+<div class="ro"><div class="rl">P<sub>deg</sub></div><div class="rv" id="roPd">—</div></div>
+<div class="ro"><div class="rl">P<sub>grav</sub></div><div class="rv" id="roPg">—</div></div>
+<div class="ro"><div class="rl">P<sub>deg</sub>/P<sub>grav</sub></div><div class="rv" id="roRat">—</div></div>
+<div class="ro"><div class="rl">Status</div><div class="rv" id="roSt">—</div></div>
+</div>
+</div>
+<script>
+(function(){
+const canvas=document.getElementById('c'),ctx=canvas.getContext('2d');
+const W=720,H=500;
+const MCH=1.44,R0=7.48e6,RE=6.371e6,MSUN=1.989e30,ME=9.109e-31,HBAR=1.055e-34,GC=6.674e-11,MP=1.673e-27;
+
+let mass=0.6,classical=false,time=0;
+let curRadius=1,curFermi=0.3,curShake=0;
+let electrons=[];
+for(let i=0;i<80;i++){
+  let a=Math.random()*Math.PI*2,r=Math.random()*0.85;
+  electrons.push({x:Math.cos(a)*r,y:Math.sin(a)*r,vx:(Math.random()-0.5)*1.5,vy:(Math.random()-0.5)*1.5});
+}
+
+function resize(){
+  const dpr=window.devicePixelRatio||1;
+  const cw=canvas.parentElement.clientWidth;
+  const ch=cw*H/W;
+  canvas.style.height=ch+'px';
+  canvas.width=cw*dpr;
+  canvas.height=ch*dpr;
+}
+window.addEventListener('resize',resize);
+resize();
+
+function getNormR(m){
+  const x=Math.min(m/MCH,0.9999);
+  return Math.pow(x,-1/3)*Math.sqrt(Math.max(0,1-Math.pow(x,4/3)));
+}
+const baseNR=getNormR(0.2);
+
+function getPhysics(m){
+  const x=Math.min(m/MCH,0.9999);
+  const rNorm=getNormR(m)/baseNR;
+  const rRE=R0*Math.pow(x,-1/3)*Math.sqrt(Math.max(1e-6,1-Math.pow(x,4/3)))/RE;
+  const R=rRE*RE;
+  const M=m*MSUN;
+  const rho=3*M/(4*Math.PI*Math.pow(R,3));
+  const ne=rho*0.5/MP;
+  const EF=Math.pow(HBAR,2)/(2*ME)*Math.pow(3*Math.PI*Math.PI*ne,2/3);
+  const Pdeg=0.4*ne*EF;
+  const Pgrav=3*GC*M*M/(8*Math.PI*Math.pow(R,4));
+  return{rNorm,rRE,R,M,rho,ne,EF,Pdeg,Pgrav};
+}
+
+function sci(v,d){
+  if(v===0)return '0';
+  const e=Math.floor(Math.log10(Math.abs(v)));
+  const m=v/Math.pow(10,e);
+  return m.toFixed(d)+'×10<sup>'+e+'</sup>';
+}
+
+function updateReadouts(){
+  const p=getPhysics(mass);
+  document.getElementById('roR').innerHTML=p.rRE.toFixed(2)+' <span class="ru">R⊕</span>';
+  document.getElementById('roD').innerHTML=sci(p.rho/1e3,2)+' <span class="ru">g/cm³</span>';
+  document.getElementById('roE').innerHTML=(p.EF/1.6e-13).toFixed(2)+' <span class="ru">MeV</span>';
+  document.getElementById('roN').innerHTML=sci(p.ne*1e-6,2)+' <span class="ru">cm⁻³</span>';
+  document.getElementById('roPd').innerHTML=sci(p.Pdeg,2)+' <span class="ru">Pa</span>';
+  document.getElementById('roPg').innerHTML=sci(p.Pgrav,2)+' <span class="ru">Pa</span>';
+  const ratio=classical?0:(p.Pdeg/p.Pgrav);
+  document.getElementById('roRat').innerHTML=classical?'0.00':ratio.toFixed(2);
+  const st=document.getElementById('roSt');
+  if(classical){st.textContent='COLLAPSE';st.className='rv st-crit';}
+  else if(mass>=MCH){st.textContent='LIMIT EXCEEDED';st.className='rv st-crit';}
+  else if(mass>1.3){st.textContent='NEAR LIMIT';st.className='rv st-warn';}
+  else{st.textContent='EQUILIBRIUM';st.className='rv st-ok';}
+}
+
+function drawArrow(cx,cy,angle,startR,endR,headSize,color,alpha){
+  const sx=cx+Math.cos(angle)*startR,sy=cy+Math.sin(angle)*startR;
+  const ex=cx+Math.cos(angle)*endR,ey=cy+Math.sin(angle)*endR;
+  ctx.save();
+  ctx.globalAlpha=alpha;
+  ctx.strokeStyle=color;
+  ctx.lineWidth=2;
+  ctx.beginPath();
+  ctx.moveTo(sx,sy);
+  ctx.lineTo(ex,ey);
+  ctx.stroke();
+  const ha=Math.atan2(ey-sy,ex-sx);
+  ctx.fillStyle=color;
+  ctx.beginPath();
+  ctx.moveTo(ex,ey);
+  ctx.lineTo(ex-Math.cos(ha-0.4)*headSize,ey-Math.sin(ha-0.4)*headSize);
+  ctx.lineTo(ex-Math.cos(ha+0.4)*headSize,ey-Math.sin(ha+0.4)*headSize);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+}
+
+function draw(){
+  const sx=canvas.width/W,sy=canvas.height/H;
+  ctx.save();
+  ctx.scale(sx,sy);
+
+  // Background
+  ctx.fillStyle='#0f1623';
+  ctx.fillRect(0,0,W,H);
+
+  // Divider
+  ctx.strokeStyle='rgba(148,163,184,0.06)';
+  ctx.lineWidth=1;
+  ctx.beginPath();ctx.moveTo(360,30);ctx.lineTo(360,395);ctx.stroke();
+
+  // === LEFT: White Dwarf ===
+  const scx=175,scy=210;
+  const targetR=classical?8:Math.max(8,getNormR(mass)/baseNR*100);
+  curRadius+=(targetR-curRadius)*0.06;
+  const sr=curRadius;
+
+  // Shake near limit
+  const shakeMag=mass>1.3&&!classical?Math.min(4,(mass-1.3)*30)*Math.sin(time*15):0;
+  const shx=scx+shakeMag*Math.cos(time*23),shy=scy+shakeMag*Math.sin(time*19);
+
+  // Section label
+  ctx.fillStyle='#94a3b8';ctx.font='11px system-ui';ctx.textAlign='center';
+  ctx.fillText('WHITE DWARF CROSS-SECTION',175,40);
+
+  // Star glow
+  const glowR=sr*2.5;
+  const grd=ctx.createRadialGradient(shx,shy,sr*0.3,shx,shy,glowR);
+  const hue=classical?'40,60,80':'140,180,210';
+  grd.addColorStop(0,'rgba('+hue+',0.12)');
+  grd.addColorStop(0.5,'rgba('+hue+',0.04)');
+  grd.addColorStop(1,'rgba('+hue+',0)');
+  ctx.fillStyle=grd;
+  ctx.beginPath();ctx.arc(shx,shy,glowR,0,Math.PI*2);ctx.fill();
+
+  // Star body
+  const bodyGrd=ctx.createRadialGradient(shx-sr*0.2,shy-sr*0.2,0,shx,shy,sr);
+  if(classical){
+    bodyGrd.addColorStop(0,'#e06060');
+    bodyGrd.addColorStop(0.7,'#8b3030');
+    bodyGrd.addColorStop(1,'#4a1a1a');
+  } else if(mass>=MCH){
+    bodyGrd.addColorStop(0,'#e08040');
+    bodyGrd.addColorStop(0.7,'#8b4020');
+    bodyGrd.addColorStop(1,'#4a2010');
+  } else {
+    bodyGrd.addColorStop(0,'#c8d8ee');
+    bodyGrd.addColorStop(0.6,'#7a9aba');
+    bodyGrd.addColorStop(1,'#3a5a7a');
+  }
+  ctx.fillStyle=bodyGrd;
+  ctx.beginPath();ctx.arc(shx,shy,sr,0,Math.PI*2);ctx.fill();
+
+  // Electrons inside star
+  const espeed=Math.max(0.5,3*Math.pow(mass,1.5));
+  for(let e of electrons){
+    e.x+=e.vx*0.008*espeed;
+    e.y+=e.vy*0.008*espeed;
+    const d=Math.sqrt(e.x*e.x+e.y*e.y);
+    if(d>0.88){
+      const nx=e.x/d,ny=e.y/d;
+      const dot=e.vx*nx+e.vy*ny;
+      e.vx-=2*dot*nx;e.vy-=2*dot*ny;
+      e.x=nx*0.87;e.y=ny*0.87;
+    }
+  }
+  ctx.fillStyle='rgba(96,165,250,0.8)';
+  for(let e of electrons){
+    const ex=shx+e.x*sr*0.95,ey=shy+e.y*sr*0.95;
+    ctx.beginPath();ctx.arc(ex,ey,1.5,0,Math.PI*2);ctx.fill();
+  }
+
+  // Gravity arrows (inward)
+  const nArrows=12;
+  const pGravVis=Math.min(1,mass/1.2);
+  const aLen=15+pGravVis*35+Math.sin(time*3)*3;
+  for(let i=0;i<nArrows;i++){
+    const a=i*Math.PI*2/nArrows+time*0.15;
+    drawArrow(shx,shy,a,sr+10+aLen,sr+10,7,'#c06060',0.5+pGravVis*0.4);
+  }
+
+  // Degeneracy arrows (outward)
+  if(!classical){
+    const pDegVis=Math.min(1,(mass<MCH)?getNormR(mass)/baseNR*0.8+0.2:0.1);
+    const dLen=10+pDegVis*30+Math.sin(time*3+Math.PI)*3;
+    const degAlpha=classical?0:Math.max(0.1,pDegVis*0.8);
+    for(let i=0;i<nArrows;i++){
+      const a=i*Math.PI*2/nArrows+Math.PI/nArrows+time*0.15;
+      drawArrow(shx,shy,a,sr*0.25,sr*0.25+dLen,6,'#34d399',degAlpha);
+    }
+  }
+
+  // Labels near star
+  ctx.font='10px system-ui';ctx.textAlign='left';
+  ctx.fillStyle='rgba(192,96,96,0.9)';
+  ctx.fillText('Gravity →',30,shy-sr-30);
+  if(!classical){
+    ctx.fillStyle='rgba(52,211,153,0.9)';
+    ctx.fillText('← P_deg',30,shy+sr+40);
+  } else {
+    ctx.fillStyle='rgba(239,96,96,0.9)';
+    ctx.font='bold 12px system-ui';
+    ctx.textAlign='center';
+    ctx.fillText('GRAVITATIONAL',175,shy+sr+35);
+    ctx.fillText('COLLAPSE',175,shy+sr+50);
+  }
+  if(mass>=MCH&&!classical){
+    ctx.fillStyle='rgba(212,168,83,0.9)';
+    ctx.font='bold 11px system-ui';
+    ctx.textAlign='center';
+    ctx.fillText('CHANDRASEKHAR',175,shy+sr+35);
+    ctx.fillText('LIMIT EXCEEDED',175,shy+sr+50);
+  }
+
+  // Equation
+  ctx.font='10px system-ui';ctx.fillStyle='#64748b';ctx.textAlign='center';
+  ctx.fillText('P_deg = (2/5) nₑ E_F',175,390);
+
+  // === RIGHT: Fermi Sea ===
+  ctx.fillStyle='#94a3b8';ctx.font='11px system-ui';ctx.textAlign='center';
+  ctx.fillText('ELECTRON FERMI SEA',540,40);
+
+  const bx=400,by=60,bw=280,bh=310;
+  ctx.fillStyle='#090e16';
+  ctx.fillRect(bx,by,bw,bh);
+  ctx.strokeStyle='#1a2538';ctx.lineWidth=1;
+  ctx.strokeRect(bx,by,bw,bh);
+
+  // Energy axis
+  const nLevels=28;
+  ctx.strokeStyle='rgba(148,163,184,0.08)';
+  for(let i=1;i<=nLevels;i++){
+    const y=by+bh-i*(bh/(nLevels+1));
+    ctx.beginPath();ctx.moveTo(bx,y);ctx.lineTo(bx+bw,y);ctx.stroke();
+  }
+
+  // Fermi level (normalized 0 to 1)
+  const tgtFermi=classical?0:Math.min(0.92,Math.pow(mass/1.5,0.85));
+  curFermi+=(tgtFermi-curFermi)*0.06;
+  const ef=curFermi;
+
+  // DOS curve: g(E) ∝ sqrt(E)
+  const cx=bx+bw/2,maxHW=bw*0.38;
+  function eToY(e){return by+bh-e*bh;}
+  function dosW(e){return maxHW*Math.sqrt(Math.max(0,e));}
+
+  // Filled region
+  if(ef>0.01){
+    ctx.beginPath();
+    for(let e=0;e<=ef;e+=0.003){
+      const y=eToY(e),w=dosW(e);
+      if(e===0)ctx.moveTo(cx-w,y);else ctx.lineTo(cx-w,y);
+    }
+    const topW=dosW(ef);
+    ctx.lineTo(cx-topW,eToY(ef));
+    ctx.lineTo(cx+topW,eToY(ef));
+    for(let e=ef;e>=0;e-=0.003){
+      ctx.lineTo(cx+dosW(e),eToY(e));
+    }
+    ctx.closePath();
+    const fg=ctx.createLinearGradient(0,eToY(ef),0,eToY(0));
+    fg.addColorStop(0,'rgba(52,211,153,0.55)');
+    fg.addColorStop(0.5,'rgba(34,120,100,0.35)');
+    fg.addColorStop(1,'rgba(20,60,70,0.2)');
+    ctx.fillStyle=fg;
+    ctx.fill();
+  }
+
+  // Unoccupied outline
+  ctx.beginPath();
+  for(let e=0;e<=1;e+=0.003){
+    const y=eToY(e),w=dosW(e);
+    if(e===0)ctx.moveTo(cx-w,y);else ctx.lineTo(cx-w,y);
+  }
+  for(let e=1;e>=0;e-=0.003){
+    ctx.lineTo(cx+dosW(e),eToY(e));
+  }
+  ctx.closePath();
+  ctx.strokeStyle='rgba(148,163,184,0.15)';
+  ctx.lineWidth=1;
+  ctx.stroke();
+
+  // Electron dots in filled region
+  ctx.fillStyle='rgba(96,165,250,0.6)';
+  const ne=Math.floor(ef*60);
+  for(let i=0;i<ne;i++){
+    const seed=i*1237.17+time*0.5;
+    const ey=0.02+((i*0.618)%1)*Math.max(0,ef-0.02);
+    const mw=dosW(ey)*0.8;
+    const ex2=cx+Math.sin(seed*3.7+i)*mw*(0.3+0.7*Math.sin(seed*0.3+i*0.5)**2);
+    const ey2=eToY(ey)+Math.sin(seed*2.1+i*1.3)*2;
+    ctx.beginPath();ctx.arc(ex2,ey2,1.3,0,Math.PI*2);ctx.fill();
+  }
+
+  // E_F line
+  if(ef>0.02){
+    const efY=eToY(ef),efW2=dosW(ef);
+    ctx.setLineDash([5,4]);
+    ctx.strokeStyle='#d4a853';
+    ctx.lineWidth=2;
+    ctx.beginPath();
+    ctx.moveTo(bx+8,efY);
+    ctx.lineTo(bx+bw-8,efY);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    ctx.fillStyle='#d4a853';ctx.font='bold 11px system-ui';ctx.textAlign='right';
+    ctx.fillText('E_F',bx+bw-10,efY-7);
+
+    // Small triangle marker
+    ctx.beginPath();
+    ctx.moveTo(bx+3,efY);ctx.lineTo(bx+10,efY-4);ctx.lineTo(bx+10,efY+4);ctx.closePath();
+    ctx.fillStyle='#d4a853';ctx.fill();
+  }
+
+  // Axis labels
+  ctx.fillStyle='#64748b';ctx.font='10px system-ui';
+  ctx.textAlign='center';
+  ctx.save();
+  ctx.translate(bx-8,by+bh/2);
+  ctx.rotate(-Math.PI/2);
+  ctx.fillText('Energy  E',0,0);
+  ctx.restore();
+  ctx.fillText('Density of States  g(E)',cx,by+bh+16);
+
+  // E=0 label
+  ctx.textAlign='left';ctx.fillStyle='#475569';ctx.font='9px system-ui';
+  ctx.fillText('E=0',bx+bw+4,by+bh-2);
+
+  // Equation on right
+  ctx.fillStyle='#64748b';ctx.font='10px system-ui';ctx.textAlign='center';
+  ctx.fillText('E_F = (ℏ²/2mₑ)(3π²nₑ)^(2/3)',540,by+bh+34);
+
+  // === BOTTOM: Pressure Balance Bar ===
+  const barY=425,barH=22,barX=40,barW=W-80;
+  ctx.fillStyle='#94a3b8';ctx.font='11px system-ui';ctx.textAlign='center';
+  ctx.fillText('PRESSURE BALANCE',W/2,barY-8);
+
+  // Bar background
+  ctx.fillStyle='#111827';
+  ctx.beginPath();
+  roundRect(ctx,barX,barY,barW,barH,4);
+  ctx.fill();
+  ctx.strokeStyle='#1e293b';ctx.lineWidth=1;
+  ctx.beginPath();roundRect(ctx,barX,barY,barW,barH,4);ctx.stroke();
+
+  const p=getPhysics(mass);
+  const pGravN=Math.min(1,p.Pgrav/(p.Pgrav+p.Pdeg+1e10));
+  const pDegN=classical?0:Math.min(1,p.Pdeg/(p.Pgrav+p.Pdeg+1e10));
+  const totalP=pGravN+pDegN||1;
+
+  // Gravity side (left)
+  const gW=(pGravN/totalP)*barW;
+  if(gW>1){
+    const gg=ctx.createLinearGradient(barX,0,barX+gW,0);
+    gg.addColorStop(0,'rgba(192,96,96,0.15)');
+    gg.addColorStop(1,'rgba(192,96,96,0.6)');
+    ctx.fillStyle=gg;
+    ctx.fillRect(barX+1,barY+1,gW-1,barH-2);
+  }
+
+  // Degeneracy side (right)
+  const dW=(pDegN/totalP)*barW;
+  if(dW>1){
+    const dg=ctx.createLinearGradient(barX+barW-dW,0,barX+barW,0);
+    dg.addColorStop(0,'rgba(52,211,153,0.6)');
+    dg.addColorStop(1,'rgba(52,211,153,0.15)');
+    ctx.fillStyle=dg;
+    ctx.fillRect(barX+barW-dW,barY+1,dW-1,barH-2);
+  }
+
+  // Balance point
+  const balX=barX+gW;
+  ctx.strokeStyle=classical||mass>=MCH?'#ef6060':'#d4a853';
+  ctx.lineWidth=2;
+  ctx.beginPath();ctx.moveTo(balX,barY-3);ctx.lineTo(balX,barY+barH+3);ctx.stroke();
+
+  // Balance marker triangle
+  ctx.fillStyle=classical||mass>=MCH?'#ef6060':'#d4a853';
+  ctx.beginPath();
+  ctx.moveTo(balX,barY-3);ctx.lineTo(balX-5,barY-9);ctx.lineTo(balX+5,barY-9);ctx.closePath();
+  ctx.fill();
+
+  // Labels
+  ctx.font='9px system-ui';ctx.textAlign='left';
+  ctx.fillStyle='#c06060';
+  ctx.fillText('P_grav ←',barX,barY+barH+14);
+  ctx.textAlign='right';
+  ctx.fillStyle=classical?'#64748b':'#34d399';
+  ctx.fillText('→ P_deg',barX+barW,barY+barH+14);
+
+  // Center status
+  ctx.textAlign='center';ctx.font='bold 10px system-ui';
+  if(classical){
+    ctx.fillStyle='#ef6060';
+    ctx.fillText('NO QUANTUM SUPPORT — COLLAPSE',W/2,barY+barH+14);
+  } else if(mass>=MCH){
+    ctx.fillStyle='#ef6060';
+    ctx.fillText('CHANDRASEKHAR LIMIT EXCEEDED',W/2,barY+barH+14);
+  } else if(mass>1.3){
+    ctx.fillStyle='#d4a853';
+    ctx.fillText('APPROACHING CRITICAL MASS',W/2,barY+barH+14);
+  } else {
+    ctx.fillStyle='#34d399';
+    ctx.fillText('HYDROSTATIC EQUILIBRIUM',W/2,barY+barH+14);
+  }
+
+  // M_Ch annotation
+  ctx.font='9px system-ui';ctx.fillStyle='#475569';ctx.textAlign='right';
+  ctx.fillText('M_Ch = 1.44 M☉',W-30,barY+barH+28);
+
+  ctx.restore();
+}
+
+function roundRect(ctx,x,y,w,h,r){
+  ctx.moveTo(x+r,y);
+  ctx.lineTo(x+w-r,y);
+  ctx.quadraticCurveTo(x+w,y,x+w,y+r);
+  ctx.lineTo(x+w,y+h-r);
+  ctx.quadraticCurveTo(x+w,y+h,x+w-r,y+h);
+  ctx.lineTo(x+r,y+h);
+  ctx.quadraticCurveTo(x,y+h,x,y+h-r);
+  ctx.lineTo(x,y+r);
+  ctx.quadraticCurveTo(x,y,x+r,y);
+}
+
+let lastTime=0;
+function animate(ts){
+  requestAnimationFrame(animate);
+  time=ts*0.001;
+  draw();
+  if(Math.floor(ts/200)!==Math.floor(lastTime/200))updateReadouts();
+  lastTime=ts;
+}
+
+// Controls
+const massSlider=document.getElementById('massSlider');
+const massVal=document.getElementById('massVal');
+const classToggle=document.getElementById('classToggle');
+const modelLbl=document.getElementById('modelLbl');
+
+massSlider.addEventListener('input',function(){
+  mass=parseFloat(this.value);
+  massVal.textContent=mass.toFixed(2)+' M☉';
+  if(mass>=MCH)massVal.style.color='#ef6060';
+  else if(mass>1.3)massVal.style.color='#d4a853';
+  else massVal.style.color='#34d399';
+});
+
+classToggle.addEventListener('change',function(){
+  classical=this.checked;
+  modelLbl.textContent=classical?'Classical Ideal Gas':'Quantum (Fermi–Dirac)';
+  modelLbl.style.color=classical?'#ef6060':'#94a3b8';
+});
+
+updateReadouts();
+requestAnimationFrame(animate);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,799 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Fermi-Dirac Distribution vs Temperature</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body {
+  background: #0a0e17;
+  color: #e2e8f0;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  min-height: 100vh;
+  padding: 16px;
+}
+#app {
+  width: 100%;
+  max-width: 780px;
+}
+header {
+  text-align: center;
+  margin-bottom: 12px;
+}
+header h1 {
+  font-size: 1.3rem;
+  font-weight: 600;
+  color: #e2e8f0;
+  letter-spacing: -0.02em;
+}
+header p {
+  font-size: 0.82rem;
+  color: #94a3b8;
+  margin-top: 2px;
+  font-style: italic;
+}
+#canvas-container {
+  position: relative;
+  width: 100%;
+  max-width: 720px;
+  margin: 0 auto;
+  border-radius: 8px;
+  overflow: hidden;
+  border: 1px solid rgba(148, 163, 184, 0.12);
+}
+canvas#plot {
+  display: block;
+  width: 100%;
+  cursor: crosshair;
+}
+#readouts {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  background: rgba(10, 14, 23, 0.85);
+  backdrop-filter: blur(8px);
+  border-radius: 6px;
+  padding: 8px 12px;
+  font-size: 0.72rem;
+  font-family: 'SF Mono', 'Fira Code', monospace;
+  line-height: 1.7;
+  border: 1px solid rgba(148, 163, 184, 0.1);
+  pointer-events: none;
+}
+#readouts .label { color: #94a3b8; }
+#readouts .val { color: #34d399; font-weight: 600; }
+#readouts .val-amber { color: #d4a853; font-weight: 600; }
+#tooltip-box {
+  position: absolute;
+  display: none;
+  background: rgba(10, 14, 23, 0.92);
+  backdrop-filter: blur(8px);
+  border-radius: 5px;
+  padding: 5px 9px;
+  font-size: 0.7rem;
+  font-family: 'SF Mono', 'Fira Code', monospace;
+  border: 1px solid rgba(52, 211, 153, 0.3);
+  pointer-events: none;
+  white-space: nowrap;
+  z-index: 10;
+}
+#controls {
+  max-width: 720px;
+  margin: 10px auto 0;
+  background: rgba(15, 23, 42, 0.6);
+  border-radius: 8px;
+  padding: 14px 18px;
+  border: 1px solid rgba(148, 163, 184, 0.1);
+}
+.ctrl-row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.slider-group {
+  flex: 1;
+  min-width: 220px;
+}
+.slider-group label {
+  font-size: 0.75rem;
+  color: #94a3b8;
+  display: block;
+  margin-bottom: 5px;
+}
+.slider-group .slider-wrap {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+input[type=range] {
+  -webkit-appearance: none;
+  flex: 1;
+  height: 4px;
+  background: #1e293b;
+  border-radius: 2px;
+  outline: none;
+}
+input[type=range]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #34d399;
+  cursor: pointer;
+  border: 2px solid #0a0e17;
+  box-shadow: 0 0 6px rgba(52, 211, 153, 0.4);
+}
+input[type=range]::-moz-range-thumb {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #34d399;
+  cursor: pointer;
+  border: 2px solid #0a0e17;
+}
+.slider-val {
+  font-family: 'SF Mono', 'Fira Code', monospace;
+  font-size: 0.78rem;
+  color: #34d399;
+  min-width: 80px;
+  text-align: right;
+}
+.toggle-group {
+  display: flex;
+  gap: 8px;
+}
+.toggle-btn {
+  background: rgba(30, 41, 59, 0.8);
+  border: 1px solid rgba(148, 163, 184, 0.15);
+  color: #94a3b8;
+  font-size: 0.72rem;
+  padding: 6px 12px;
+  border-radius: 5px;
+  cursor: pointer;
+  transition: all 0.2s;
+  font-family: inherit;
+}
+.toggle-btn:hover {
+  border-color: rgba(52, 211, 153, 0.3);
+  color: #e2e8f0;
+}
+.toggle-btn.active {
+  background: rgba(52, 211, 153, 0.15);
+  border-color: rgba(52, 211, 153, 0.5);
+  color: #34d399;
+}
+.note {
+  max-width: 720px;
+  margin: 8px auto 0;
+  font-size: 0.68rem;
+  color: #64748b;
+  text-align: center;
+  line-height: 1.5;
+}
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <h1>Fermi–Dirac Distribution vs Temperature</h1>
+    <p>f(ε) = 1 / [exp((ε − μ) / k<sub>B</sub>T) + 1]</p>
+  </header>
+  <div id="canvas-container">
+    <canvas id="plot"></canvas>
+    <div id="readouts"></div>
+    <div id="tooltip-box"></div>
+  </div>
+  <div id="controls">
+    <div class="ctrl-row">
+      <div class="slider-group">
+        <label>Temperature</label>
+        <div class="slider-wrap">
+          <input type="range" id="temp-slider" min="0" max="300" value="50" step="1">
+          <span class="slider-val" id="temp-val">T/T<sub>F</sub> = 0.050</span>
+        </div>
+      </div>
+      <div class="toggle-group">
+        <button class="toggle-btn" id="btn-multi">Multi-curve</button>
+        <button class="toggle-btn" id="btn-scaled">Scaled axis</button>
+      </div>
+    </div>
+  </div>
+  <div class="note">Hover over the plot to inspect values. The amber dot marks f(μ) = 0.5. The shaded band shows the ±2k<sub>B</sub>T thermal smearing region.</div>
+</div>
+
+<script>
+(function() {
+  const canvas = document.getElementById('plot');
+  const ctx = canvas.getContext('2d');
+  const readoutsEl = document.getElementById('readouts');
+  const tooltipEl = document.getElementById('tooltip-box');
+  const tempSlider = document.getElementById('temp-slider');
+  const tempValEl = document.getElementById('temp-val');
+  const btnMulti = document.getElementById('btn-multi');
+  const btnScaled = document.getElementById('btn-scaled');
+  const dpr = window.devicePixelRatio || 1;
+
+  const state = {
+    targetTemp: 0.05,
+    displayTemp: 0.05,
+    mu: 1.0,
+    showMultiple: false,
+    scaledAxis: false,
+    mouseX: -1,
+    mouseY: -1,
+    mouseInPlot: false,
+    time: 0,
+    W: 720,
+    H: 405
+  };
+
+  const margin = { left: 62, right: 28, top: 22, bottom: 52 };
+  let plotW, plotH;
+
+  const multiTemps = [
+    { t: 0, label: 'T = 0', color: '#60a5fa' },
+    { t: 0.02, label: 'T/T_F = 0.02', color: '#818cf8' },
+    { t: 0.05, label: 'T/T_F = 0.05', color: '#34d399' },
+    { t: 0.1, label: 'T/T_F = 0.10', color: '#a78bfa' },
+    { t: 0.2, label: 'T/T_F = 0.20', color: '#f472b6' },
+    { t: 0.3, label: 'T/T_F = 0.30', color: '#fb923c' }
+  ];
+
+  function resize() {
+    const container = canvas.parentElement;
+    const w = Math.min(container.clientWidth, 720);
+    const h = Math.round(w * 9 / 16);
+    state.W = w;
+    state.H = h;
+    canvas.style.width = w + 'px';
+    canvas.style.height = h + 'px';
+    canvas.width = Math.round(w * dpr);
+    canvas.height = Math.round(h * dpr);
+    plotW = w - margin.left - margin.right;
+    plotH = h - margin.top - margin.bottom;
+  }
+
+  function fermiDirac(epsilon, mu, kBT) {
+    if (kBT < 1e-12) {
+      if (epsilon < mu - 1e-12) return 1;
+      if (epsilon > mu + 1e-12) return 0;
+      return 0.5;
+    }
+    const x = (epsilon - mu) / kBT;
+    if (x > 500) return 0;
+    if (x < -500) return 1;
+    return 1 / (Math.exp(x) + 1);
+  }
+
+  function getXRange() {
+    return state.scaledAxis ? [-12, 12] : [-0.05, 2.05];
+  }
+
+  function dataToCanvas(dx, dy) {
+    const xr = getXRange();
+    const cx = margin.left + (dx - xr[0]) / (xr[1] - xr[0]) * plotW;
+    const cy = margin.top + (1 - dy) * plotH;
+    return [cx, cy];
+  }
+
+  function canvasToData(cx, cy) {
+    const xr = getXRange();
+    const dx = xr[0] + (cx - margin.left) / plotW * (xr[1] - xr[0]);
+    const dy = 1 - (cy - margin.top) / plotH;
+    return [dx, dy];
+  }
+
+  function getFAtX(dataX, temp) {
+    if (state.scaledAxis) {
+      if (temp < 1e-12) {
+        if (dataX < -1e-9) return 1;
+        if (dataX > 1e-9) return 0;
+        return 0.5;
+      }
+      return 1 / (Math.exp(dataX) + 1);
+    } else {
+      return fermiDirac(dataX, state.mu, temp);
+    }
+  }
+
+  function drawGrid(w, h) {
+    ctx.save();
+    const xr = getXRange();
+
+    // Grid lines
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.07)';
+    ctx.lineWidth = 1;
+
+    // Vertical grid
+    let xTicks;
+    if (state.scaledAxis) {
+      xTicks = [-10, -8, -6, -4, -2, 0, 2, 4, 6, 8, 10];
+    } else {
+      xTicks = [0, 0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0];
+    }
+    for (const xt of xTicks) {
+      const [cx] = dataToCanvas(xt, 0);
+      if (cx < margin.left || cx > margin.left + plotW) continue;
+      ctx.beginPath();
+      ctx.moveTo(cx, margin.top);
+      ctx.lineTo(cx, margin.top + plotH);
+      ctx.stroke();
+    }
+
+    // Horizontal grid
+    const yTicks = [0, 0.25, 0.5, 0.75, 1.0];
+    for (const yt of yTicks) {
+      const [, cy] = dataToCanvas(0, yt);
+      ctx.beginPath();
+      ctx.moveTo(margin.left, cy);
+      ctx.lineTo(margin.left + plotW, cy);
+      ctx.stroke();
+    }
+
+    // Dashed line at f=0.5
+    ctx.strokeStyle = 'rgba(212, 168, 83, 0.2)';
+    ctx.setLineDash([4, 4]);
+    ctx.lineWidth = 1;
+    const [, cy05] = dataToCanvas(0, 0.5);
+    ctx.beginPath();
+    ctx.moveTo(margin.left, cy05);
+    ctx.lineTo(margin.left + plotW, cy05);
+    ctx.stroke();
+
+    // Dashed line at ε = μ (or x = 0 in scaled)
+    const muX = state.scaledAxis ? 0 : state.mu;
+    const [cxMu] = dataToCanvas(muX, 0);
+    if (cxMu >= margin.left && cxMu <= margin.left + plotW) {
+      ctx.strokeStyle = 'rgba(212, 168, 83, 0.2)';
+      ctx.beginPath();
+      ctx.moveTo(cxMu, margin.top);
+      ctx.lineTo(cxMu, margin.top + plotH);
+      ctx.stroke();
+    }
+    ctx.setLineDash([]);
+    ctx.restore();
+  }
+
+  function drawSmearingBand(w, h, temp) {
+    if (temp < 1e-6) return;
+    const kBT = temp;
+    let left, right;
+    if (state.scaledAxis) {
+      left = -2;
+      right = 2;
+    } else {
+      left = state.mu - 2 * kBT;
+      right = state.mu + 2 * kBT;
+    }
+    const [cx1] = dataToCanvas(left, 0);
+    const [cx2] = dataToCanvas(right, 0);
+    const bandAlpha = 0.08 + 0.025 * Math.sin(state.time * 1.8);
+    ctx.save();
+    ctx.fillStyle = `rgba(52, 211, 153, ${bandAlpha})`;
+    const clampL = Math.max(cx1, margin.left);
+    const clampR = Math.min(cx2, margin.left + plotW);
+    if (clampR > clampL) {
+      ctx.fillRect(clampL, margin.top, clampR - clampL, plotH);
+    }
+    // Dashed edges
+    ctx.strokeStyle = `rgba(52, 211, 153, ${0.2 + 0.05 * Math.sin(state.time * 1.8)})`;
+    ctx.lineWidth = 1;
+    ctx.setLineDash([3, 3]);
+    if (clampL >= margin.left) {
+      ctx.beginPath();
+      ctx.moveTo(clampL, margin.top);
+      ctx.lineTo(clampL, margin.top + plotH);
+      ctx.stroke();
+    }
+    if (clampR <= margin.left + plotW) {
+      ctx.beginPath();
+      ctx.moveTo(clampR, margin.top);
+      ctx.lineTo(clampR, margin.top + plotH);
+      ctx.stroke();
+    }
+    ctx.setLineDash([]);
+    ctx.restore();
+  }
+
+  function drawCurve(temp, color, lw) {
+    const xr = getXRange();
+    const steps = 600;
+    ctx.save();
+    ctx.beginPath();
+    ctx.strokeStyle = color;
+    ctx.lineWidth = lw;
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+
+    if (temp < 1e-12) {
+      // Step function
+      const muX = state.scaledAxis ? 0 : state.mu;
+      const [cx0, cy0] = dataToCanvas(xr[0], 1);
+      const [cxM, cyM1] = dataToCanvas(muX, 1);
+      const [, cyM0] = dataToCanvas(muX, 0);
+      const [cxE, cyE] = dataToCanvas(xr[1], 0);
+      ctx.moveTo(cx0, cy0);
+      ctx.lineTo(cxM, cyM1);
+      ctx.lineTo(cxM, cyM0);
+      ctx.lineTo(cxE, cyE);
+    } else {
+      for (let i = 0; i <= steps; i++) {
+        const dx = xr[0] + (xr[1] - xr[0]) * i / steps;
+        const f = getFAtX(dx, temp);
+        const [cx, cy] = dataToCanvas(dx, Math.max(0, Math.min(1, f)));
+        if (i === 0) ctx.moveTo(cx, cy);
+        else ctx.lineTo(cx, cy);
+      }
+    }
+    ctx.stroke();
+
+    // Glow effect for thicker lines
+    if (lw >= 2.5) {
+      ctx.strokeStyle = color.replace(')', ', 0.15)').replace('rgb', 'rgba').replace('rgba(', 'rgba(').replace('#', '');
+      ctx.lineWidth = lw + 4;
+      ctx.globalCompositeOperation = 'lighter';
+      // Re-stroke for glow - simplified
+      ctx.globalCompositeOperation = 'source-over';
+    }
+    ctx.restore();
+  }
+
+  function drawAxes(w, h) {
+    ctx.save();
+    const xr = getXRange();
+
+    // Axes lines
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.4)';
+    ctx.lineWidth = 1.5;
+    // X-axis (bottom)
+    ctx.beginPath();
+    ctx.moveTo(margin.left, margin.top + plotH);
+    ctx.lineTo(margin.left + plotW, margin.top + plotH);
+    ctx.stroke();
+    // Y-axis (left)
+    ctx.beginPath();
+    ctx.moveTo(margin.left, margin.top);
+    ctx.lineTo(margin.left, margin.top + plotH);
+    ctx.stroke();
+
+    ctx.fillStyle = '#94a3b8';
+    ctx.font = '10px -apple-system, BlinkMacSystemFont, sans-serif';
+    ctx.textAlign = 'center';
+
+    // X-axis ticks & labels
+    let xTicks;
+    if (state.scaledAxis) {
+      xTicks = [-10, -5, 0, 5, 10];
+    } else {
+      xTicks = [0, 0.5, 1.0, 1.5, 2.0];
+    }
+    for (const xt of xTicks) {
+      const [cx] = dataToCanvas(xt, 0);
+      if (cx < margin.left - 2 || cx > margin.left + plotW + 2) continue;
+      ctx.beginPath();
+      ctx.moveTo(cx, margin.top + plotH);
+      ctx.lineTo(cx, margin.top + plotH + 5);
+      ctx.stroke();
+      let label = state.scaledAxis ? xt.toString() : xt.toFixed(1);
+      if (!state.scaledAxis && xt === 1.0) {
+        ctx.fillStyle = '#d4a853';
+        label = '1.0 (μ)';
+      } else if (state.scaledAxis && xt === 0) {
+        ctx.fillStyle = '#d4a853';
+        label = '0 (μ)';
+      } else {
+        ctx.fillStyle = '#94a3b8';
+      }
+      ctx.fillText(label, cx, margin.top + plotH + 17);
+    }
+
+    // X-axis label
+    ctx.fillStyle = '#e2e8f0';
+    ctx.font = '11px -apple-system, BlinkMacSystemFont, sans-serif';
+    if (state.scaledAxis) {
+      ctx.fillText('(ε − μ) / k_BT', margin.left + plotW / 2, margin.top + plotH + 38);
+    } else {
+      ctx.fillText('ε / E_F', margin.left + plotW / 2, margin.top + plotH + 38);
+    }
+
+    // Y-axis ticks & labels
+    ctx.textAlign = 'right';
+    ctx.font = '10px -apple-system, BlinkMacSystemFont, sans-serif';
+    const yTicks = [0, 0.25, 0.5, 0.75, 1.0];
+    for (const yt of yTicks) {
+      const [, cy] = dataToCanvas(0, yt);
+      ctx.beginPath();
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.4)';
+      ctx.moveTo(margin.left - 5, cy);
+      ctx.lineTo(margin.left, cy);
+      ctx.stroke();
+      if (yt === 0.5) {
+        ctx.fillStyle = '#d4a853';
+      } else {
+        ctx.fillStyle = '#94a3b8';
+      }
+      ctx.fillText(yt.toFixed(2), margin.left - 8, cy + 3.5);
+    }
+
+    // Y-axis label
+    ctx.save();
+    ctx.translate(14, margin.top + plotH / 2);
+    ctx.rotate(-Math.PI / 2);
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#e2e8f0';
+    ctx.font = '11px -apple-system, BlinkMacSystemFont, sans-serif';
+    ctx.fillText('f(ε)', 0, 0);
+    ctx.restore();
+
+    ctx.restore();
+  }
+
+  function drawFermiMarker(temp) {
+    const muX = state.scaledAxis ? 0 : state.mu;
+    const [cx, cy] = dataToCanvas(muX, 0.5);
+    const r = 5 + 1.2 * Math.sin(state.time * 2.5);
+
+    // Outer glow
+    ctx.save();
+    const grad = ctx.createRadialGradient(cx, cy, 0, cx, cy, r + 8);
+    grad.addColorStop(0, 'rgba(212, 168, 83, 0.35)');
+    grad.addColorStop(1, 'rgba(212, 168, 83, 0)');
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r + 8, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Dot
+    ctx.fillStyle = '#d4a853';
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.fill();
+
+    // White center
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.5)';
+    ctx.beginPath();
+    ctx.arc(cx, cy, r * 0.35, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Label
+    ctx.fillStyle = '#d4a853';
+    ctx.font = '9px -apple-system, BlinkMacSystemFont, sans-serif';
+    ctx.textAlign = 'left';
+    ctx.fillText('f(μ) = ½', cx + r + 6, cy + 3);
+    ctx.restore();
+  }
+
+  function drawHover(temp) {
+    if (!state.mouseInPlot) return;
+    const mx = state.mouseX;
+    const my = state.mouseY;
+    const [dataX] = canvasToData(mx, my);
+    const f = getFAtX(dataX, temp);
+    const fClamped = Math.max(0, Math.min(1, f));
+    const [cx, cy] = dataToCanvas(dataX, fClamped);
+
+    ctx.save();
+    // Vertical line to curve
+    ctx.strokeStyle = 'rgba(226, 232, 240, 0.2)';
+    ctx.lineWidth = 1;
+    ctx.setLineDash([3, 3]);
+    ctx.beginPath();
+    ctx.moveTo(cx, margin.top + plotH);
+    ctx.lineTo(cx, cy);
+    ctx.stroke();
+    // Horizontal line
+    ctx.beginPath();
+    ctx.moveTo(margin.left, cy);
+    ctx.lineTo(cx, cy);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Point on curve
+    ctx.fillStyle = '#34d399';
+    ctx.beginPath();
+    ctx.arc(cx, cy, 4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#0a0e17';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    ctx.restore();
+
+    // Tooltip
+    let xLabel = state.scaledAxis ? 'x' : 'ε/E_F';
+    let xVal = dataX.toFixed(3);
+    tooltipEl.innerHTML = `<span style="color:#94a3b8">${xLabel}:</span> <span style="color:#34d399">${xVal}</span><br><span style="color:#94a3b8">f(ε):</span> <span style="color:#34d399">${fClamped.toFixed(4)}</span>`;
+    tooltipEl.style.display = 'block';
+
+    let tx = cx + 14;
+    let ty = cy - 36;
+    const tw = tooltipEl.offsetWidth;
+    const th = tooltipEl.offsetHeight;
+    if (tx + tw > state.W - 5) tx = cx - tw - 14;
+    if (ty < 5) ty = cy + 14;
+    tooltipEl.style.left = tx + 'px';
+    tooltipEl.style.top = ty + 'px';
+  }
+
+  function drawLegend(w, h) {
+    ctx.save();
+    const lx = margin.left + 10;
+    let ly = margin.top + 10;
+    const lineH = 16;
+
+    ctx.fillStyle = 'rgba(10, 14, 23, 0.8)';
+    const boxH = multiTemps.length * lineH + 8;
+    ctx.fillRect(lx - 4, ly - 4, 130, boxH);
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.1)';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(lx - 4, ly - 4, 130, boxH);
+
+    ctx.font = '10px -apple-system, BlinkMacSystemFont, sans-serif';
+    ctx.textAlign = 'left';
+    for (const mt of multiTemps) {
+      ctx.strokeStyle = mt.color;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(lx, ly + 6);
+      ctx.lineTo(lx + 18, ly + 6);
+      ctx.stroke();
+      ctx.fillStyle = '#e2e8f0';
+      ctx.fillText(mt.label, lx + 24, ly + 10);
+      ly += lineH;
+    }
+    ctx.restore();
+  }
+
+  function updateReadouts(temp) {
+    const kBT = temp;
+    const smear = 4 * kBT;
+    const ttf = temp;
+    readoutsEl.innerHTML =
+      `<div><span class="label">T / T<sub>F</sub> :</span> <span class="val">${ttf.toFixed(4)}</span></div>` +
+      `<div><span class="label">k<sub>B</sub>T / E<sub>F</sub> :</span> <span class="val">${kBT.toFixed(4)}</span></div>` +
+      `<div><span class="label">Δε / E<sub>F</sub> (4k<sub>B</sub>T) :</span> <span class="val-amber">${smear.toFixed(4)}</span></div>`;
+  }
+
+  function draw() {
+    state.time += 1 / 60;
+
+    // Smooth temperature transition
+    const diff = state.targetTemp - state.displayTemp;
+    if (Math.abs(diff) > 1e-7) {
+      state.displayTemp += diff * 0.1;
+    } else {
+      state.displayTemp = state.targetTemp;
+    }
+    const temp = state.displayTemp;
+    const w = state.W;
+    const h = state.H;
+
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, w, h);
+
+    // Background
+    ctx.fillStyle = '#0a0e17';
+    ctx.fillRect(0, 0, w, h);
+
+    // Clip to plot area for curves
+    drawGrid(w, h);
+
+    // Smearing band (for current temp)
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(margin.left, margin.top, plotW, plotH);
+    ctx.clip();
+    drawSmearingBand(w, h, temp);
+    ctx.restore();
+
+    // Curves
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(margin.left, margin.top, plotW, plotH);
+    ctx.clip();
+
+    if (state.showMultiple) {
+      for (const mt of multiTemps) {
+        const alpha = 0.55;
+        drawCurve(mt.t, mt.color + Math.round(alpha * 255).toString(16).padStart(2, '0'), 1.8);
+      }
+    }
+
+    // Main curve (current temperature)
+    drawCurve(temp, '#34d399', 2.8);
+
+    // Hover
+    drawHover(temp);
+
+    ctx.restore();
+
+    // Axes on top
+    drawAxes(w, h);
+
+    // Fermi marker
+    drawFermiMarker(temp);
+
+    // Legend
+    if (state.showMultiple) drawLegend(w, h);
+
+    // Readouts
+    updateReadouts(temp);
+
+    // Scaled axis note
+    if (state.scaledAxis && temp > 0.001) {
+      ctx.save();
+      ctx.fillStyle = 'rgba(148, 163, 184, 0.4)';
+      ctx.font = 'italic 9.5px -apple-system, BlinkMacSystemFont, sans-serif';
+      ctx.textAlign = 'right';
+      ctx.fillText('Universal sigmoid — all T > 0 curves collapse', margin.left + plotW - 4, margin.top + plotH - 8);
+      ctx.restore();
+    }
+
+    if (!state.mouseInPlot) {
+      tooltipEl.style.display = 'none';
+    }
+
+    requestAnimationFrame(draw);
+  }
+
+  // Events
+  tempSlider.addEventListener('input', function() {
+    state.targetTemp = parseInt(this.value) / 1000;
+    tempValEl.innerHTML = 'T/T<sub>F</sub> = ' + state.targetTemp.toFixed(3);
+  });
+
+  btnMulti.addEventListener('click', function() {
+    state.showMultiple = !state.showMultiple;
+    this.classList.toggle('active', state.showMultiple);
+  });
+
+  btnScaled.addEventListener('click', function() {
+    state.scaledAxis = !state.scaledAxis;
+    this.classList.toggle('active', state.scaledAxis);
+  });
+
+  canvas.addEventListener('mousemove', function(e) {
+    const rect = canvas.getBoundingClientRect();
+    const scaleX = state.W / rect.width;
+    const scaleY = state.H / rect.height;
+    state.mouseX = (e.clientX - rect.left) * scaleX;
+    state.mouseY = (e.clientY - rect.top) * scaleY;
+    state.mouseInPlot = (
+      state.mouseX >= margin.left && state.mouseX <= margin.left + plotW &&
+      state.mouseY >= margin.top && state.mouseY <= margin.top + plotH
+    );
+  });
+
+  canvas.addEventListener('mouseleave', function() {
+    state.mouseInPlot = false;
+  });
+
+  canvas.addEventListener('touchmove', function(e) {
+    e.preventDefault();
+    const rect = canvas.getBoundingClientRect();
+    const touch = e.touches[0];
+    const scaleX = state.W / rect.width;
+    const scaleY = state.H / rect.height;
+    state.mouseX = (touch.clientX - rect.left) * scaleX;
+    state.mouseY = (touch.clientY - rect.top) * scaleY;
+    state.mouseInPlot = (
+      state.mouseX >= margin.left && state.mouseX <= margin.left + plotW &&
+      state.mouseY >= margin.top && state.mouseY <= margin.top + plotH
+    );
+  }, { passive: false });
+
+  canvas.addEventListener('touchend', function() {
+    state.mouseInPlot = false;
+  });
+
+  window.addEventListener('resize', resize);
+  resize();
+  draw();
+})();
+</script>
+</body>
+</html>

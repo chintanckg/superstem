@@ -1,0 +1,614 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Standing Wave Analogy – Quantum Mechanics</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{background:#0a0e17;color:#e2e8f0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',system-ui,sans-serif;display:flex;justify-content:center;align-items:flex-start;min-height:100vh;padding:12px 8px;overflow-x:hidden}
+#container{width:100%;max-width:720px}
+header{text-align:center;padding:10px 0 6px}
+header h1{font-size:1.15rem;font-weight:600;color:#e2e8f0;letter-spacing:0.02em}
+header h1 span{color:#34d399}
+header p{font-size:0.78rem;color:#94a3b8;margin-top:2px}
+#canvas-wrap{position:relative;width:100%;border-radius:10px;overflow:hidden;border:1px solid rgba(148,163,184,0.1);margin-top:8px;background:#0a0e17}
+canvas{display:block;width:100%;height:auto}
+#controls{margin-top:8px;background:rgba(15,23,42,0.9);border:1px solid rgba(148,163,184,0.1);border-radius:10px;padding:14px 16px}
+.ctrl-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px}
+.ctrl-row:last-child{margin-bottom:0}
+.mode-btn{padding:6px 14px;border:1px solid rgba(148,163,184,0.2);border-radius:6px;background:rgba(148,163,184,0.05);color:#94a3b8;font-size:0.78rem;cursor:pointer;transition:all 0.25s;font-family:inherit;display:flex;align-items:center;gap:5px}
+.mode-btn:hover{border-color:#34d399;color:#e2e8f0}
+.mode-btn.active{background:rgba(52,211,153,0.12);border-color:#34d399;color:#34d399}
+.ctrl-label{font-size:0.72rem;color:#94a3b8;min-width:28px;white-space:nowrap}
+.ctrl-val{font-size:0.78rem;color:#34d399;font-variant-numeric:tabular-nums;min-width:36px;text-align:right;font-weight:600}
+input[type=range]{-webkit-appearance:none;appearance:none;height:6px;border-radius:3px;background:rgba(148,163,184,0.15);outline:none;flex:1;min-width:80px;cursor:pointer}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:16px;height:16px;border-radius:50%;background:#34d399;cursor:pointer;box-shadow:0 0 8px rgba(52,211,153,0.4)}
+input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;background:#34d399;cursor:pointer;border:none;box-shadow:0 0 8px rgba(52,211,153,0.4)}
+.scan-btn{padding:6px 14px;border:1px solid rgba(148,163,184,0.2);border-radius:6px;background:rgba(148,163,184,0.05);color:#94a3b8;font-size:0.78rem;cursor:pointer;transition:all 0.25s;font-family:inherit}
+.scan-btn:hover{border-color:#34d399;color:#e2e8f0}
+.scan-btn.active{background:rgba(52,211,153,0.15);border-color:#34d399;color:#34d399;animation:pulse 1.5s infinite}
+@keyframes pulse{0%,100%{box-shadow:0 0 0 0 rgba(52,211,153,0.3)}50%{box-shadow:0 0 0 4px rgba(52,211,153,0)}}
+.stability-bar{flex:1;min-width:60px;max-width:120px;height:6px;border-radius:3px;background:rgba(148,163,184,0.1);overflow:hidden;position:relative}
+.stability-fill{height:100%;border-radius:3px;transition:width 0.15s,background 0.3s}
+.tick-marks{display:flex;justify-content:space-between;padding:0 2px;margin-top:2px}
+.tick-marks span{font-size:0.6rem;color:rgba(148,163,184,0.4);width:14px;text-align:center}
+.spacer{flex:1}
+#info-text{text-align:center;margin-top:6px;font-size:0.7rem;color:#64748b;padding:0 10px;line-height:1.4}
+#info-text em{color:#94a3b8;font-style:normal}
+</style>
+</head>
+<body>
+<div id="container">
+<header>
+<h1>⚛ Jump Rope <span>Standing Wave</span> Analogy</h1>
+<p>Only integer wavelengths produce stable patterns — just like quantized electron orbits</p>
+</header>
+<div id="canvas-wrap">
+<canvas id="canvas"></canvas>
+</div>
+<div id="controls">
+<div class="ctrl-row">
+<button class="mode-btn active" id="btn-loop" onclick="setMode('loop')">◎ Circular Loop</button>
+<button class="mode-btn" id="btn-string" onclick="setMode('string')">🎸 Guitar String</button>
+<div class="spacer"></div>
+<span class="ctrl-label">Stability</span>
+<div class="stability-bar"><div class="stability-fill" id="stab-fill"></div></div>
+<span class="ctrl-val" id="stab-val">100%</span>
+</div>
+<div class="ctrl-row">
+<span class="ctrl-label">n</span>
+<input type="range" id="slider-n" min="0.5" max="7" step="0.01" value="3">
+<span class="ctrl-val" id="val-n">3.00</span>
+</div>
+<div class="tick-marks" style="margin-left:28px;margin-right:46px;margin-top:-6px;margin-bottom:4px">
+<span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span>
+</div>
+<div class="ctrl-row">
+<span class="ctrl-label">Speed</span>
+<input type="range" id="slider-speed" min="0.1" max="3" step="0.05" value="1">
+<span class="ctrl-val" id="val-speed">1.0×</span>
+<button class="scan-btn" id="btn-scan" onclick="toggleScan()">▶ Auto-Scan</button>
+</div>
+</div>
+<div id="info-text">Guitar string harmonics require <em>integer half-wavelengths</em> between fixed endpoints. Electron orbits require <em>integer full wavelengths</em> around the loop. Both are <em>quantized</em>.</div>
+</div>
+<script>
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+
+const S = {
+  mode: 'loop',
+  morphT: 1.0,
+  targetMorph: 1.0,
+  n: 3.0,
+  speed: 1.0,
+  time: 0,
+  autoScan: false,
+  scanPause: 0,
+  w: 720,
+  h: 420,
+  dpr: 1
+};
+
+const sliderN = document.getElementById('slider-n');
+const sliderSpeed = document.getElementById('slider-speed');
+const valN = document.getElementById('val-n');
+const valSpeed = document.getElementById('val-speed');
+const stabFill = document.getElementById('stab-fill');
+const stabVal = document.getElementById('stab-val');
+const btnScan = document.getElementById('btn-scan');
+
+sliderN.addEventListener('input', e => { S.n = parseFloat(e.target.value); updateUI(); });
+sliderSpeed.addEventListener('input', e => { S.speed = parseFloat(e.target.value); updateUI(); });
+
+function setMode(m) {
+  S.mode = m;
+  S.targetMorph = m === 'loop' ? 1.0 : 0.0;
+  document.getElementById('btn-loop').classList.toggle('active', m === 'loop');
+  document.getElementById('btn-string').classList.toggle('active', m === 'string');
+}
+
+function toggleScan() {
+  S.autoScan = !S.autoScan;
+  btnScan.classList.toggle('active', S.autoScan);
+  btnScan.textContent = S.autoScan ? '⏸ Scanning…' : '▶ Auto-Scan';
+  if (S.autoScan) S.scanPause = 0;
+}
+
+function updateUI() {
+  valN.textContent = S.n.toFixed(2);
+  valSpeed.textContent = S.speed.toFixed(1) + '×';
+  const frac = Math.abs(S.n - Math.round(S.n));
+  const stab = Math.max(0, 1 - frac * 4);
+  const pct = Math.round(stab * 100);
+  stabVal.textContent = pct + '%';
+  const r = Math.round(248 - stab * 196);
+  const g = Math.round(113 + stab * 98);
+  const b = Math.round(113 + stab * 40);
+  stabFill.style.width = pct + '%';
+  stabFill.style.background = `rgb(${r},${g},${b})`;
+  sliderN.value = S.n;
+}
+
+function resize() {
+  const cw = canvas.parentElement.clientWidth;
+  const ch = Math.round(cw * 0.58);
+  S.dpr = Math.min(window.devicePixelRatio || 1, 2);
+  canvas.width = cw * S.dpr;
+  canvas.height = ch * S.dpr;
+  canvas.style.width = cw + 'px';
+  canvas.style.height = ch + 'px';
+  S.w = cw;
+  S.h = ch;
+}
+window.addEventListener('resize', resize);
+resize();
+
+function getWaveDisp(s, n, t, isLoop) {
+  const intN = Math.round(n);
+  const frac = n - intN;
+  const absFrac = Math.abs(frac);
+  const inst = Math.min(1, absFrac * 3);
+  
+  const phase = isLoop ? n * 2 * Math.PI * s : n * Math.PI * s;
+  let d = Math.sin(phase) * Math.cos(t * 3.0);
+  
+  if (absFrac > 0.015) {
+    const adj = intN + (frac > 0 ? 1 : -1);
+    const phAdj = isLoop ? adj * 2 * Math.PI * s : adj * Math.PI * s;
+    const beating = Math.sin(phAdj) * Math.cos(t * 3.0 + t * inst * 3.5);
+    d = d * (1 - inst) + beating * inst * 0.6;
+    d += inst * 0.25 * Math.sin(13 * s * Math.PI * 2 + t * 6.7) * Math.sin(t * 1.9);
+    d += inst * 0.15 * Math.cos(7.3 * s * Math.PI * 2 - t * 4.3);
+    d *= 0.6 + 0.4 * Math.cos(t * inst * 3);
+  }
+  return d;
+}
+
+function easeInOut(t) {
+  return t < 0.5 ? 4*t*t*t : 1 - Math.pow(-2*t+2,3)/2;
+}
+
+function lerpColor(a, b, t) {
+  return [a[0]+(b[0]-a[0])*t, a[1]+(b[1]-a[1])*t, a[2]+(b[2]-a[2])*t];
+}
+
+function drawGrid() {
+  ctx.save();
+  ctx.strokeStyle = 'rgba(148,163,184,0.04)';
+  ctx.lineWidth = 1;
+  const step = 40 * S.dpr;
+  for (let x = step; x < canvas.width; x += step) {
+    ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, canvas.height); ctx.stroke();
+  }
+  for (let y = step; y < canvas.height; y += step) {
+    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(canvas.width, y); ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function drawVisualization() {
+  const d = S.dpr;
+  const vizW = S.w * 0.77;
+  const vizH = S.h;
+  const n = S.n;
+  const t = S.time;
+  const morph = easeInOut(S.morphT);
+  const intN = Math.round(n);
+  const absFrac = Math.abs(n - intN);
+  const inst = Math.min(1, absFrac * 3);
+  const stab = 1 - inst;
+  
+  const stableCol = [52, 211, 153];
+  const unstableCol = [248, 113, 113];
+  const col = lerpColor(unstableCol, stableCol, stab);
+  
+  // Centers
+  const loopCx = vizW * 0.5;
+  const loopCy = vizH * 0.5;
+  const R = Math.min(vizW, vizH) * 0.28;
+  
+  const strLeft = vizW * 0.08;
+  const strRight = vizW * 0.92;
+  const strLen = strRight - strLeft;
+  const strCy = vizH * 0.5;
+  
+  const amp = R * 0.32;
+  const N = 500;
+  
+  // Draw equilibrium reference
+  ctx.save();
+  ctx.scale(d, d);
+  ctx.setLineDash([4, 6]);
+  ctx.strokeStyle = 'rgba(148,163,184,0.12)';
+  ctx.lineWidth = 1;
+  
+  if (morph > 0.01) {
+    ctx.beginPath();
+    for (let i = 0; i <= 100; i++) {
+      const th = (i / 100) * Math.PI * 2;
+      const x = loopCx + R * Math.cos(th);
+      const y = loopCy + R * Math.sin(th);
+      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    }
+    ctx.globalAlpha = morph;
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+  }
+  if (morph < 0.99) {
+    ctx.beginPath();
+    ctx.moveTo(strLeft, strCy);
+    ctx.lineTo(strRight, strCy);
+    ctx.globalAlpha = 1 - morph;
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+  }
+  ctx.setLineDash([]);
+  
+  // Calculate points
+  const points = [];
+  for (let i = 0; i <= N; i++) {
+    const s = i / N;
+    
+    // String
+    const dStr = getWaveDisp(s, n, t, false);
+    const sx = strLeft + s * strLen;
+    const sy = strCy - dStr * amp;
+    
+    // Loop
+    const theta = s * Math.PI * 2;
+    const dLoop = getWaveDisp(s, n, t, true);
+    const lr = R + dLoop * amp;
+    const lx = loopCx + lr * Math.cos(theta);
+    const ly = loopCy + lr * Math.sin(theta);
+    
+    const x = sx + (lx - sx) * morph;
+    const y = sy + (ly - sy) * morph;
+    points.push({ x, y, dStr, dLoop, s });
+  }
+  
+  // Draw probability cloud for stable loop modes
+  if (stab > 0.7 && morph > 0.5) {
+    const cloudAlpha = (stab - 0.7) / 0.3 * morph * 0.25;
+    for (let i = 0; i < N; i += 3) {
+      const s = i / N;
+      const theta = s * Math.PI * 2;
+      const prob = Math.pow(Math.sin(intN * theta * 2), 2);
+      if (prob < 0.05) continue;
+      const x = loopCx + R * Math.cos(theta);
+      const y = loopCy + R * Math.sin(theta);
+      const rad = amp * 0.6 * prob + 2;
+      const grad = ctx.createRadialGradient(x, y, 0, x, y, rad);
+      grad.addColorStop(0, `rgba(52,211,153,${cloudAlpha * prob})`);
+      grad.addColorStop(1, 'rgba(52,211,153,0)');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(x, y, rad, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  
+  // Draw rope glow
+  ctx.shadowColor = `rgba(${Math.round(col[0])},${Math.round(col[1])},${Math.round(col[2])},0.6)`;
+  ctx.shadowBlur = stab > 0.7 ? 18 : 6;
+  ctx.strokeStyle = `rgba(${Math.round(col[0])},${Math.round(col[1])},${Math.round(col[2])},0.3)`;
+  ctx.lineWidth = 6;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.beginPath();
+  for (let i = 0; i <= N; i++) {
+    if (i === 0) ctx.moveTo(points[i].x, points[i].y);
+    else ctx.lineTo(points[i].x, points[i].y);
+  }
+  ctx.stroke();
+  
+  // Draw rope main line
+  ctx.shadowBlur = 0;
+  ctx.strokeStyle = `rgb(${Math.round(col[0])},${Math.round(col[1])},${Math.round(col[2])})`;
+  ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  for (let i = 0; i <= N; i++) {
+    if (i === 0) ctx.moveTo(points[i].x, points[i].y);
+    else ctx.lineTo(points[i].x, points[i].y);
+  }
+  ctx.stroke();
+  
+  // Draw mismatch indicator for loop (non-integer)
+  if (morph > 0.5 && inst > 0.05) {
+    const startPt = points[0];
+    const endPt = points[N];
+    const dx = endPt.x - startPt.x;
+    const dy = endPt.y - startPt.y;
+    const gap = Math.sqrt(dx*dx + dy*dy);
+    if (gap > 2) {
+      const midX = (startPt.x + endPt.x) / 2;
+      const midY = (startPt.y + endPt.y) / 2;
+      const flashAlpha = 0.4 + 0.4 * Math.sin(t * 8);
+      const grad = ctx.createRadialGradient(midX, midY, 0, midX, midY, 20 + inst * 15);
+      grad.addColorStop(0, `rgba(248,113,113,${flashAlpha * morph})`);
+      grad.addColorStop(1, 'rgba(248,113,113,0)');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(midX, midY, 20 + inst * 15, 0, Math.PI * 2);
+      ctx.fill();
+      
+      // Mismatch label
+      ctx.font = `${10}px system-ui,sans-serif`;
+      ctx.fillStyle = `rgba(248,113,113,${0.6 * morph})`;
+      ctx.textAlign = 'center';
+      ctx.fillText('✕ mismatch', midX, midY - 22 - inst * 10);
+    }
+  }
+  
+  // Draw nodes for stable modes
+  if (stab > 0.6) {
+    const nodeAlpha = (stab - 0.6) / 0.4;
+    const numNodes = morph > 0.5 ? intN * 2 : intN + 1;
+    
+    for (let k = 0; k < numNodes; k++) {
+      let s, label;
+      if (morph > 0.5) {
+        // Loop nodes: sin(n*theta) = 0 => theta = k*pi/n
+        s = (k * Math.PI / intN) / (2 * Math.PI);
+        if (s > 1) continue;
+      } else {
+        // String nodes: sin(n*pi*s) = 0 => s = k/n
+        s = k / intN;
+        if (s > 1) continue;
+      }
+      
+      const idx = Math.round(s * N);
+      if (idx < 0 || idx > N) continue;
+      const pt = points[idx];
+      
+      ctx.fillStyle = `rgba(255,255,255,${nodeAlpha * 0.9})`;
+      ctx.beginPath();
+      ctx.arc(pt.x, pt.y, 4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = `rgba(52,211,153,${nodeAlpha * 0.5})`;
+      ctx.lineWidth = 1;
+      ctx.stroke();
+    }
+  }
+  
+  // Draw fixed endpoints for string mode
+  if (morph < 0.8) {
+    const endAlpha = 1 - morph;
+    ctx.fillStyle = `rgba(226,232,240,${endAlpha})`;
+    ctx.beginPath();
+    ctx.arc(points[0].x, strCy, 5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(points[N].x, strCy, 5, 0, Math.PI * 2);
+    ctx.fill();
+    
+    // Labels
+    ctx.font = '10px system-ui,sans-serif';
+    ctx.fillStyle = `rgba(148,163,184,${endAlpha * 0.7})`;
+    ctx.textAlign = 'center';
+    ctx.fillText('fixed', points[0].x, strCy + 18);
+    ctx.fillText('fixed', points[N].x, strCy + 18);
+  }
+  
+  // Mode label
+  ctx.font = 'bold 11px system-ui,sans-serif';
+  ctx.textAlign = 'left';
+  if (morph > 0.5) {
+    ctx.fillStyle = `rgba(148,163,184,${morph * 0.8})`;
+    ctx.fillText('Circular Loop (Electron Orbit)', 12, 22);
+    if (stab > 0.7) {
+      ctx.font = '10px system-ui,sans-serif';
+      ctx.fillStyle = `rgba(52,211,153,${(stab - 0.7)/0.3 * 0.7})`;
+      ctx.fillText(`n = ${intN}  •  ${intN} complete wavelength${intN>1?'s':''}  •  Allowed state ✓`, 12, 38);
+    } else {
+      ctx.font = '10px system-ui,sans-serif';
+      ctx.fillStyle = `rgba(248,113,113,0.7)`;
+      ctx.fillText(`n ≈ ${S.n.toFixed(2)}  •  Wave doesn't close  •  Forbidden state ✕`, 12, 38);
+    }
+  } else {
+    ctx.fillStyle = `rgba(148,163,184,${(1-morph) * 0.8})`;
+    ctx.fillText('Guitar String (Standing Wave)', 12, 22);
+    if (stab > 0.7) {
+      ctx.font = '10px system-ui,sans-serif';
+      ctx.fillStyle = `rgba(52,211,153,${(stab - 0.7)/0.3 * 0.7})`;
+      ctx.fillText(`Harmonic n = ${intN}  •  ${intN} antinode${intN>1?'s':''}  •  Stable mode ✓`, 12, 38);
+    } else {
+      ctx.font = '10px system-ui,sans-serif';
+      ctx.fillStyle = `rgba(248,113,113,0.7)`;
+      ctx.fillText(`n ≈ ${S.n.toFixed(2)}  •  Endpoints can't be fixed  •  Unstable ✕`, 12, 38);
+    }
+  }
+  
+  // Nucleus dot for loop mode
+  if (morph > 0.3) {
+    ctx.fillStyle = `rgba(148,163,184,${morph * 0.5})`;
+    ctx.beginPath();
+    ctx.arc(loopCx, loopCy, 3, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.font = '9px system-ui,sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = `rgba(148,163,184,${morph * 0.4})`;
+    ctx.fillText('nucleus', loopCx, loopCy + 14);
+  }
+  
+  ctx.restore();
+}
+
+function drawEnergyLevels() {
+  const d = S.dpr;
+  const panelX = S.w * 0.79;
+  const panelW = S.w * 0.19;
+  const panelTop = 18;
+  const panelBot = S.h - 18;
+  const panelH = panelBot - panelTop;
+  const n = S.n;
+  const intN = Math.round(n);
+  const stab = 1 - Math.min(1, Math.abs(n - intN) * 3);
+  
+  ctx.save();
+  ctx.scale(d, d);
+  
+  // Panel background
+  ctx.fillStyle = 'rgba(15,23,42,0.7)';
+  ctx.beginPath();
+  ctx.roundRect(panelX - 6, panelTop - 8, panelW + 12, panelH + 16, 8);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(148,163,184,0.1)';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  
+  // Title
+  ctx.font = 'bold 10px system-ui,sans-serif';
+  ctx.fillStyle = '#94a3b8';
+  ctx.textAlign = 'center';
+  ctx.fillText('Energy Levels', panelX + panelW / 2, panelTop + 8);
+  
+  const levelsTop = panelTop + 24;
+  const levelsBot = panelBot - 8;
+  const levelsH = levelsBot - levelsTop;
+  
+  // Draw energy axis
+  ctx.strokeStyle = 'rgba(148,163,184,0.15)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(panelX, levelsBot);
+  ctx.lineTo(panelX, levelsTop);
+  ctx.stroke();
+  
+  // Arrow
+  ctx.fillStyle = 'rgba(148,163,184,0.3)';
+  ctx.beginPath();
+  ctx.moveTo(panelX - 3, levelsTop + 6);
+  ctx.lineTo(panelX, levelsTop);
+  ctx.lineTo(panelX + 3, levelsTop + 6);
+  ctx.fill();
+  
+  ctx.font = '8px system-ui,sans-serif';
+  ctx.fillStyle = 'rgba(148,163,184,0.4)';
+  ctx.textAlign = 'center';
+  ctx.fillText('E', panelX, levelsTop - 4);
+  
+  // Draw levels n=1 to 7
+  const maxE = 49; // 7^2
+  for (let k = 1; k <= 7; k++) {
+    const e = k * k; // E proportional to n^2
+    const y = levelsBot - (e / maxE) * levelsH * 0.9;
+    
+    const isActive = (stab > 0.6 && intN === k);
+    const alpha = isActive ? 1 : 0.3;
+    
+    // Level line
+    ctx.strokeStyle = isActive ? `rgba(52,211,153,${alpha})` : `rgba(148,163,184,${alpha})`;
+    ctx.lineWidth = isActive ? 2.5 : 1;
+    ctx.beginPath();
+    ctx.moveTo(panelX + 6, y);
+    ctx.lineTo(panelX + panelW - 10, y);
+    ctx.stroke();
+    
+    // Label
+    ctx.font = isActive ? 'bold 10px system-ui,sans-serif' : '9px system-ui,sans-serif';
+    ctx.fillStyle = isActive ? '#34d399' : `rgba(148,163,184,${alpha})`;
+    ctx.textAlign = 'right';
+    ctx.fillText(`n=${k}`, panelX + panelW + 4, y + 3);
+    
+    // Energy value
+    if (isActive) {
+      ctx.font = '8px system-ui,sans-serif';
+      ctx.fillStyle = 'rgba(52,211,153,0.6)';
+      ctx.textAlign = 'left';
+      ctx.fillText(`E∝${k}²=${e}`, panelX + 8, y - 6);
+      
+      // Glow
+      const grad = ctx.createRadialGradient(panelX + panelW / 2, y, 0, panelX + panelW / 2, y, 25);
+      grad.addColorStop(0, 'rgba(52,211,153,0.12)');
+      grad.addColorStop(1, 'rgba(52,211,153,0)');
+      ctx.fillStyle = grad;
+      ctx.fillRect(panelX, y - 25, panelW, 50);
+    }
+  }
+  
+  // Current n indicator (arrow) for non-integer
+  if (stab < 0.6 && n >= 1 && n <= 7) {
+    const e = n * n;
+    const y = levelsBot - (e / maxE) * levelsH * 0.9;
+    ctx.fillStyle = 'rgba(248,113,113,0.6)';
+    ctx.beginPath();
+    ctx.moveTo(panelX - 2, y - 4);
+    ctx.lineTo(panelX + 5, y);
+    ctx.moveTo(panelX - 2, y + 4);
+    ctx.lineTo(panelX + 5, y);
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(248,113,113,0.4)';
+    ctx.setLineDash([2, 2]);
+    ctx.beginPath();
+    ctx.moveTo(panelX + 6, y);
+    ctx.lineTo(panelX + panelW - 10, y);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    
+    ctx.font = '8px system-ui,sans-serif';
+    ctx.fillStyle = 'rgba(248,113,113,0.7)';
+    ctx.textAlign = 'center';
+    ctx.fillText('forbidden', panelX + panelW / 2, y + 12);
+  }
+  
+  // Analogy label at bottom
+  ctx.font = '8px system-ui,sans-serif';
+  ctx.fillStyle = 'rgba(148,163,184,0.35)';
+  ctx.textAlign = 'center';
+  ctx.fillText('Eₙ ∝ n²', panelX + panelW / 2, panelBot + 2);
+  
+  ctx.restore();
+}
+
+function draw() {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.fillStyle = '#0a0e17';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  
+  drawGrid();
+  drawVisualization();
+  drawEnergyLevels();
+}
+
+let lastTs = 0;
+function animate(ts) {
+  const dt = Math.min((ts - lastTs) / 1000, 0.05);
+  lastTs = ts;
+  
+  S.time += dt * S.speed;
+  
+  // Morph transition
+  const morphSpeed = 2.5;
+  if (S.morphT < S.targetMorph) {
+    S.morphT = Math.min(S.morphT + dt * morphSpeed, S.targetMorph);
+  } else if (S.morphT > S.targetMorph) {
+    S.morphT = Math.max(S.morphT - dt * morphSpeed, S.targetMorph);
+  }
+  
+  // Auto-scan
+  if (S.autoScan) {
+    if (S.scanPause > 0) {
+      S.scanPause -= dt;
+    } else {
+      S.n += dt * 0.4;
+      if (S.n > 7.15) { S.n = 0.5; }
+      const nearest = Math.round(S.n);
+      if (nearest >= 1 && nearest <= 7 && Math.abs(S.n - nearest) < 0.015) {
+        S.n = nearest;
+        S.scanPause = 2.2;
+      }
+    }
+    updateUI();
+  }
+  
+  draw();
+  requestAnimationFrame(animate);
+}
+
+updateUI();
+requestAnimationFrame(animate);
+</script>
+</body>
+</html>

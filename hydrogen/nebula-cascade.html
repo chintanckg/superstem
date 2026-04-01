@@ -1,0 +1,623 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Recombination Cascade in a Nebula</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{background:#0a0e17;color:#e2e8f0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',system-ui,sans-serif;display:flex;justify-content:center;align-items:flex-start;min-height:100vh;padding:12px}
+#container{max-width:720px;width:100%}
+.title-bar{display:flex;justify-content:space-between;align-items:center;padding:8px 4px;margin-bottom:8px}
+.title-bar h1{font-size:15px;font-weight:600;color:#e2e8f0;letter-spacing:0.3px}
+.title-bar .stats{font-size:11px;color:#94a3b8;display:flex;gap:14px}
+.stats span{color:#34d399;font-weight:600}
+.top-row{display:flex;gap:8px;margin-bottom:6px}
+.canvas-wrap{background:rgba(15,23,42,0.6);border:1px solid rgba(148,163,184,0.1);border-radius:8px;overflow:hidden;position:relative}
+.canvas-wrap.atom{flex:1.35}
+.canvas-wrap.nebula{flex:1}
+.canvas-label{position:absolute;top:6px;left:8px;font-size:10px;color:#94a3b8;text-transform:uppercase;letter-spacing:1px;z-index:2}
+.path-bar{background:rgba(15,23,42,0.6);border:1px solid rgba(148,163,184,0.1);border-radius:6px;padding:7px 12px;margin-bottom:6px;font-size:12px;color:#94a3b8;min-height:30px;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.path-bar .label{color:#64748b;font-size:10px;text-transform:uppercase;letter-spacing:0.5px;margin-right:4px}
+.path-bar .level{color:#e2e8f0;font-weight:600;font-size:13px}
+.path-bar .arrow{color:#34d399;font-size:11px}
+.path-bar .photon-tag{font-size:10px;padding:1px 6px;border-radius:3px;font-weight:600;margin-left:2px}
+.spectrum-wrap{background:rgba(15,23,42,0.6);border:1px solid rgba(148,163,184,0.1);border-radius:8px;overflow:hidden;margin-bottom:6px;position:relative}
+.controls{background:rgba(15,23,42,0.6);border:1px solid rgba(148,163,184,0.1);border-radius:8px;padding:10px 14px;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.ctrl-group{display:flex;align-items:center;gap:5px}
+.ctrl-group label{font-size:10px;color:#94a3b8;text-transform:uppercase;letter-spacing:0.5px;white-space:nowrap}
+.ctrl-group .val{font-size:12px;color:#34d399;font-weight:600;min-width:24px;text-align:center}
+btn,.btn{background:rgba(52,211,153,0.15);color:#34d399;border:1px solid rgba(52,211,153,0.3);padding:6px 14px;border-radius:5px;font-size:11px;font-weight:600;cursor:pointer;transition:all 0.2s;font-family:inherit;text-transform:uppercase;letter-spacing:0.5px}
+.btn:hover{background:rgba(52,211,153,0.25);border-color:rgba(52,211,153,0.5)}
+.btn.active{background:rgba(52,211,153,0.3);border-color:#34d399;box-shadow:0 0 8px rgba(52,211,153,0.2)}
+.btn.danger{background:rgba(239,68,68,0.15);color:#f87171;border-color:rgba(239,68,68,0.3)}
+.btn.danger:hover{background:rgba(239,68,68,0.25)}
+input[type=range]{-webkit-appearance:none;background:rgba(148,163,184,0.15);height:4px;border-radius:2px;outline:none;width:80px}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:14px;height:14px;border-radius:50%;background:#34d399;cursor:pointer;border:2px solid #0a0e17}
+.case-toggle{font-size:10px;color:#64748b;cursor:pointer;padding:3px 8px;border-radius:3px;border:1px solid rgba(148,163,184,0.15);transition:all 0.2s}
+.case-toggle:hover{color:#94a3b8;border-color:rgba(148,163,184,0.3)}
+.case-toggle.active{color:#34d399;border-color:rgba(52,211,153,0.3)}
+</style>
+</head>
+<body>
+<div id="container">
+  <div class="title-bar">
+    <h1>⚛ Recombination Cascade in a Nebula</h1>
+    <div class="stats">
+      <div>Cascades: <span id="statCascades">0</span></div>
+      <div>Hα: <span id="statHa">0</span></div>
+      <div>Photons: <span id="statPhotons">0</span></div>
+    </div>
+  </div>
+  <div class="top-row">
+    <div class="canvas-wrap atom">
+      <div class="canvas-label">Energy Levels</div>
+      <canvas id="atomCanvas"></canvas>
+    </div>
+    <div class="canvas-wrap nebula">
+      <div class="canvas-label">Nebula Emission</div>
+      <canvas id="nebulaCanvas"></canvas>
+    </div>
+  </div>
+  <div class="path-bar" id="pathBar">
+    <span class="label">Cascade Path:</span>
+    <span style="color:#64748b;font-size:11px">Click ▶ Trigger to start</span>
+  </div>
+  <div class="spectrum-wrap">
+    <div class="canvas-label">Emission Spectrum</div>
+    <canvas id="spectrumCanvas"></canvas>
+  </div>
+  <div class="controls">
+    <button class="btn" id="triggerBtn" onclick="triggerCascade()">▶ Trigger</button>
+    <div class="ctrl-group">
+      <label>Capture n:</label>
+      <input type="range" id="captureSlider" min="3" max="10" value="6" oninput="updateCapture(this.value)">
+      <span class="val" id="captureVal">6</span>
+    </div>
+    <div class="ctrl-group">
+      <label>Auto Speed:</label>
+      <input type="range" id="speedSlider" min="1" max="50" value="5" oninput="updateSpeed(this.value)">
+      <span class="val" id="speedVal">5</span>
+    </div>
+    <button class="btn" id="autoBtn" onclick="toggleAuto()">⏩ Auto</button>
+    <span class="case-toggle" id="caseToggle" onclick="toggleCase()" title="Case B: Lyman photons reabsorbed (nebular conditions)">Case B</span>
+    <button class="btn danger" onclick="resetAll()">↺ Reset</button>
+  </div>
+</div>
+<script>
+const RYDBERG=13.6, HC=1240;
+let captureLevel=6, speed=5, autoMode=false, caseB=true;
+let cascadeActive=false, cascadePath=[], cascadeStep=0, transProgress=0;
+let photons=[], spectrumData={}, totalCascades=0, totalPhotons=0, hAlphaCount=0;
+let nebulaBlobs=[], nebulaStars=[], nebulaFlashes=[];
+let lastTime=0, autoTimer=0, pathDisplay=[];
+
+const atomC=document.getElementById('atomCanvas');
+const nebC=document.getElementById('nebulaCanvas');
+const specC=document.getElementById('spectrumCanvas');
+const actx=atomC.getContext('2d');
+const nctx=nebC.getContext('2d');
+const sctx=specC.getContext('2d');
+
+function resize(){
+  const cw=document.getElementById('container').clientWidth;
+  const aw=Math.floor(cw*0.57), nw=cw-aw-8;
+  const h=Math.min(340,Math.floor(cw*0.47));
+  atomC.width=aw;atomC.height=h;
+  nebC.width=nw;nebC.height=h;
+  specC.width=cw;specC.height=Math.min(170,Math.floor(cw*0.24));
+  initNebula();
+}
+
+function energyEV(n){return -RYDBERG/(n*n)}
+function wavelengthNM(nu,nl){return HC/(RYDBERG*(1/(nl*nl)-1/(nu*nu)))}
+
+function wlToRGB(wl){
+  if(wl<380)return{r:160,g:140,b:255,css:'rgb(160,140,255)'};
+  if(wl>780)return{r:100,g:30,b:30,css:'rgb(100,30,30)'};
+  let r=0,g=0,b=0;
+  if(wl<440){r=-(wl-440)/60;b=1}
+  else if(wl<490){g=(wl-440)/50;b=1}
+  else if(wl<510){g=1;b=-(wl-510)/20}
+  else if(wl<580){r=(wl-510)/70;g=1}
+  else if(wl<645){r=1;g=-(wl-645)/65}
+  else{r=1}
+  let f=1;
+  if(wl<420)f=0.3+0.7*(wl-380)/40;
+  else if(wl>700)f=0.3+0.7*(780-wl)/80;
+  r=Math.round(r*f*255);g=Math.round(g*f*255);b=Math.round(b*f*255);
+  return{r,g,b,css:`rgb(${r},${g},${b})`}
+}
+
+function transName(nu,nl){
+  if(nu===2&&nl===1)return'Ly-α';
+  if(nu===3&&nl===1)return'Ly-β';
+  if(nu===4&&nl===1)return'Ly-γ';
+  const series={1:'Ly',2:'H',3:'Pa',4:'Br',5:'Pf'};
+  const greek='αβγδεζηθ';
+  const s=series[nl]||('n'+nl);
+  const gi=nu-nl-1;
+  return s+(gi<greek.length?greek[gi]:'');
+}
+
+function levelY(n,h,mt,mb){
+  const f=Math.pow((n-1)/9,0.6);
+  return h-mb-f*(h-mt-mb);
+}
+
+function generateCascade(startN){
+  const path=[startN];let cur=startN;
+  const minLevel=caseB?2:1;
+  while(cur>minLevel){
+    const cands=[],weights=[];
+    for(let n=minLevel;n<cur;n++){
+      cands.push(n);
+      const dE=1/(n*n)-1/(cur*cur);
+      weights.push(Math.pow(dE,2)*Math.pow(n,0.3)*(1+0.5/(cur-n)));
+    }
+    if(cands.length===0)break;
+    const tot=weights.reduce((a,b)=>a+b,0);
+    let r=Math.random()*tot,sel=cands[0];
+    for(let i=0;i<cands.length;i++){r-=weights[i];if(r<=0){sel=cands[i];break}}
+    path.push(sel);cur=sel;
+  }
+  if(caseB&&cur===2){path.push(1)}
+  return path;
+}
+
+function triggerCascade(){
+  if(cascadeActive)return;
+  cascadePath=generateCascade(captureLevel);
+  cascadeStep=0;transProgress=0;cascadeActive=true;
+  pathDisplay=[];
+}
+
+function toggleAuto(){
+  autoMode=!autoMode;
+  document.getElementById('autoBtn').classList.toggle('active',autoMode);
+  document.getElementById('autoBtn').textContent=autoMode?'⏸ Stop':'⏩ Auto';
+}
+
+function toggleCase(){
+  caseB=!caseB;
+  const el=document.getElementById('caseToggle');
+  el.textContent=caseB?'Case B':'Case A';
+  el.title=caseB?'Case B: Lyman photons reabsorbed (nebular)':'Case A: All transitions allowed';
+}
+
+function updateCapture(v){captureLevel=parseInt(v);document.getElementById('captureVal').textContent=v}
+function updateSpeed(v){speed=parseInt(v);document.getElementById('speedVal').textContent=v}
+
+function resetAll(){
+  autoMode=false;cascadeActive=false;cascadePath=[];cascadeStep=0;
+  photons=[];spectrumData={};totalCascades=0;totalPhotons=0;hAlphaCount=0;
+  pathDisplay=[];nebulaFlashes=[];
+  document.getElementById('autoBtn').classList.remove('active');
+  document.getElementById('autoBtn').textContent='⏩ Auto';
+  document.getElementById('statCascades').textContent='0';
+  document.getElementById('statHa').textContent='0';
+  document.getElementById('statPhotons').textContent='0';
+  document.getElementById('pathBar').innerHTML='<span class="label">Cascade Path:</span><span style="color:#64748b;font-size:11px">Click ▶ Trigger to start</span>';
+}
+
+function initNebula(){
+  nebulaBlobs=[];nebulaStars=[];
+  const w=nebC.width,h=nebC.height;
+  for(let i=0;i<35;i++){
+    nebulaBlobs.push({x:w*0.2+Math.random()*w*0.6,y:h*0.2+Math.random()*h*0.6,
+      r:30+Math.random()*60,phase:Math.random()*Math.PI*2,
+      br:0.03+Math.random()*0.06});
+  }
+  for(let i=0;i<80;i++){
+    nebulaStars.push({x:Math.random()*w,y:Math.random()*h,
+      r:0.3+Math.random()*1.2,br:0.3+Math.random()*0.7,
+      twinkle:Math.random()*Math.PI*2});
+  }
+}
+
+function recordTransition(nu,nl){
+  const key=nu+'_'+nl;
+  spectrumData[key]=(spectrumData[key]||0)+1;
+  totalPhotons++;
+  if(nu===3&&nl===2)hAlphaCount++;
+  document.getElementById('statPhotons').textContent=totalPhotons;
+  document.getElementById('statHa').textContent=hAlphaCount;
+}
+
+function spawnPhoton(nu,nl,x,y){
+  const wl=wavelengthNM(nu,nl);
+  const col=wlToRGB(wl);
+  const angle=-Math.PI/2+Math.random()*Math.PI;
+  const spd=80+Math.random()*60;
+  photons.push({x,y,vx:Math.cos(angle)*spd,vy:Math.sin(angle)*spd,
+    col,wl,name:transName(nu,nl),life:1.5,age:0,r:3+Math.random()*2});
+  if(nu===3&&nl===2||nu===4&&nl===2){
+    nebulaFlashes.push({x:nebC.width*0.3+Math.random()*nebC.width*0.4,
+      y:nebC.height*0.3+Math.random()*nebC.height*0.4,
+      r:20+Math.random()*40,life:0.8,age:0,
+      col:col});
+  }
+}
+
+function updatePathDisplay(){
+  const bar=document.getElementById('pathBar');
+  let html='<span class="label">Path:</span>';
+  for(let i=0;i<pathDisplay.length;i++){
+    const p=pathDisplay[i];
+    if(i>0){
+      const nu=pathDisplay[i-1].n,nl=p.n;
+      const wl=wavelengthNM(nu,nl);
+      const col=wlToRGB(wl);
+      const nm=transName(nu,nl);
+      html+='<span class="arrow">→</span>';
+      html+='<span class="photon-tag" style="background:rgba(${col.r},${col.g},${col.b},0.2);color:${col.css};border:1px solid rgba(${col.r},${col.g},${col.b},0.4)">${nm} ${Math.round(wl)}nm</span> ';
+    }
+    html+=`<span class="level">n=${p.n}</span>`;
+    if(i>0){
+      const nu=pathDisplay[i-1].n,nl=p.n;
+      const wl=wavelengthNM(nu,nl);
+      const col=wlToRGB(wl);
+      const nm=transName(nu,nl);
+      html=html.replace('${col.r}',col.r).replace('${col.g}',col.g).replace('${col.b}',col.b)
+        .replace('${col.css}',col.css).replace('${col.r}',col.r).replace('${col.g}',col.g).replace('${col.b}',col.b)
+        .replace('${nm}',nm).replace('${Math.round(wl)}',Math.round(wl));
+    }
+  }
+  bar.innerHTML=html;
+}
+
+function update(dt){
+  if(cascadeActive){
+    const spd=Math.max(1,speed)*1.5;
+    transProgress+=dt*spd;
+    if(transProgress>=1){
+      transProgress=0;
+      if(cascadeStep<cascadePath.length-1){
+        const nu=cascadePath[cascadeStep],nl=cascadePath[cascadeStep+1];
+        const mt=30,mb=30;
+        const ly=levelY(nu,atomC.height,mt,mb);
+        const lx=atomC.width*0.5;
+        recordTransition(nu,nl);
+        spawnPhoton(nu,nl,lx,ly);
+        pathDisplay.push({n:nu});
+        if(cascadeStep===0)pathDisplay=[{n:nu}];
+        pathDisplay.push({n:nl});
+        updatePathDisplay2();
+        cascadeStep++;
+      }
+      if(cascadeStep>=cascadePath.length-1){
+        cascadeActive=false;
+        totalCascades++;
+        document.getElementById('statCascades').textContent=totalCascades;
+      }
+    }
+  }
+  if(autoMode&&!cascadeActive){
+    autoTimer+=dt;
+    const interval=Math.max(0.02,0.5/speed);
+    if(autoTimer>=interval){autoTimer=0;triggerCascade()}
+  }
+  for(let i=photons.length-1;i>=0;i--){
+    const p=photons[i];
+    p.age+=dt;p.x+=p.vx*dt;p.y+=p.vy*dt;
+    if(p.age>p.life)photons.splice(i,1);
+  }
+  for(let i=nebulaFlashes.length-1;i>=0;i--){
+    nebulaFlashes[i].age+=dt;
+    if(nebulaFlashes[i].age>nebulaFlashes[i].life)nebulaFlashes.splice(i,1);
+  }
+}
+
+function updatePathDisplay2(){
+  const bar=document.getElementById('pathBar');
+  let html='<span class="label">Path:</span>';
+  const seen=new Set();
+  for(let i=0;i<pathDisplay.length;i++){
+    const n=pathDisplay[i].n;
+    const key=i+'_'+n;
+    if(seen.has(key))continue;
+    seen.add(key);
+    if(i>0&&i%2===1){
+      const nu=pathDisplay[i-1].n,nl=n;
+      const wl=wavelengthNM(nu,nl);
+      const col=wlToRGB(wl);
+      const nm=transName(nu,nl);
+      html+=`<span class="arrow">→</span><span class="photon-tag" style="background:rgba(${col.r},${col.g},${col.b},0.2);color:${col.css};border:1px solid rgba(${col.r},${col.g},${col.b},0.4)">${nm} ${Math.round(wl)}nm</span> `;
+    }
+    if(i%2===0)html+=`<span class="level">n=${n}</span> `;
+  }
+  bar.innerHTML=html;
+}
+
+function drawAtom(t){
+  const w=atomC.width,h=atomC.height;
+  const ctx=actx;
+  ctx.clearRect(0,0,w,h);
+  ctx.fillStyle='#0a0e17';
+  ctx.fillRect(0,0,w,h);
+  const mt=35,mb=30,ml=45,mr=55;
+  const maxN=Math.max(captureLevel,6);
+  
+  // Draw ionization limit
+  const ionY=levelY(maxN+2,h,mt,mb);
+  ctx.strokeStyle='rgba(148,163,184,0.15)';
+  ctx.setLineDash([4,4]);
+  ctx.beginPath();ctx.moveTo(ml,mt-5);ctx.lineTo(w-mr,mt-5);ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.fillStyle='#64748b';ctx.font='9px system-ui';
+  ctx.textAlign='right';
+  ctx.fillText('ionized',ml-6,mt);
+  ctx.fillText('0 eV',w-mr+40,mt);
+  
+  // Draw energy levels
+  for(let n=1;n<=maxN;n++){
+    const y=levelY(n,h,mt,mb);
+    const isActive=cascadeActive&&cascadePath.includes(n);
+    const alpha=isActive?0.8:0.3;
+    ctx.strokeStyle=`rgba(148,163,184,${alpha})`;
+    ctx.lineWidth=isActive?2:1;
+    ctx.beginPath();ctx.moveTo(ml,y);ctx.lineTo(w-mr,y);ctx.stroke();
+    ctx.lineWidth=1;
+    
+    ctx.fillStyle=isActive?'#e2e8f0':'#94a3b8';
+    ctx.font=(isActive?'bold ':'')+`${isActive?12:10}px system-ui`;
+    ctx.textAlign='right';
+    ctx.fillText(`n=${n}`,ml-6,y+4);
+    
+    ctx.textAlign='left';
+    ctx.fillStyle='#64748b';
+    ctx.font='9px system-ui';
+    ctx.fillText(`${energyEV(n).toFixed(2)} eV`,w-mr+6,y+3);
+  }
+  
+  // Draw electron
+  if(cascadeActive&&cascadeStep<cascadePath.length-1){
+    const nu=cascadePath[cascadeStep],nl=cascadePath[cascadeStep+1];
+    const yu=levelY(nu,h,mt,mb),yl=levelY(nl,h,mt,mb);
+    const ease=transProgress<0.5?2*transProgress*transProgress:1-Math.pow(-2*transProgress+2,2)/2;
+    const ey=yu+(yl-yu)*ease;
+    const ex=w*0.5;
+    
+    // Glow
+    const grd=ctx.createRadialGradient(ex,ey,0,ex,ey,18);
+    grd.addColorStop(0,'rgba(52,211,153,0.6)');
+    grd.addColorStop(0.5,'rgba(52,211,153,0.15)');
+    grd.addColorStop(1,'rgba(52,211,153,0)');
+    ctx.fillStyle=grd;ctx.beginPath();ctx.arc(ex,ey,18,0,Math.PI*2);ctx.fill();
+    
+    ctx.fillStyle='#34d399';ctx.beginPath();ctx.arc(ex,ey,4,0,Math.PI*2);ctx.fill();
+    ctx.strokeStyle='rgba(52,211,153,0.8)';ctx.lineWidth=1.5;
+    ctx.beginPath();ctx.arc(ex,ey,7,0,Math.PI*2);ctx.stroke();
+    
+    // Trail
+    if(ease>0.1){
+      ctx.strokeStyle='rgba(52,211,153,0.3)';
+      ctx.lineWidth=2;
+      ctx.beginPath();
+      ctx.moveTo(ex,yu);
+      ctx.lineTo(ex,ey);
+      ctx.stroke();
+    }
+  } else if(cascadeActive){
+    const nl=cascadePath[cascadePath.length-1];
+    const ey=levelY(nl,h,mt,mb);
+    const ex=w*0.5;
+    ctx.fillStyle='#34d399';ctx.beginPath();ctx.arc(ex,ey,4,0,Math.PI*2);ctx.fill();
+  }
+  
+  // Draw photon particles
+  for(const p of photons){
+    if(p.x<0||p.x>w||p.y<0||p.y>h)continue;
+    const alpha=1-p.age/p.life;
+    const grd=ctx.createRadialGradient(p.x,p.y,0,p.x,p.y,p.r*3);
+    grd.addColorStop(0,`rgba(${p.col.r},${p.col.g},${p.col.b},${alpha*0.8})`);
+    grd.addColorStop(0.4,`rgba(${p.col.r},${p.col.g},${p.col.b},${alpha*0.3})`);
+    grd.addColorStop(1,`rgba(${p.col.r},${p.col.g},${p.col.b},0)`);
+    ctx.fillStyle=grd;ctx.beginPath();ctx.arc(p.x,p.y,p.r*3,0,Math.PI*2);ctx.fill();
+    
+    ctx.fillStyle=`rgba(255,255,255,${alpha*0.9})`;
+    ctx.beginPath();ctx.arc(p.x,p.y,p.r*0.5,0,Math.PI*2);ctx.fill();
+    
+    if(alpha>0.5){
+      ctx.fillStyle=`rgba(${p.col.r},${p.col.g},${p.col.b},${(alpha-0.5)*1.5})`;
+      ctx.font='bold 9px system-ui';ctx.textAlign='center';
+      ctx.fillText(p.name,p.x,p.y-p.r*3-3);
+    }
+  }
+  
+  // Nucleus indicator
+  const ny=levelY(1,h,mt,mb)+25;
+  ctx.fillStyle='rgba(148,163,184,0.3)';ctx.font='9px system-ui';ctx.textAlign='center';
+  ctx.fillText('H⁺ nucleus',w*0.5,ny);
+}
+
+function drawNebula(t){
+  const w=nebC.width,h=nebC.height;
+  const ctx=nctx;
+  ctx.clearRect(0,0,w,h);
+  ctx.fillStyle='#060a12';
+  ctx.fillRect(0,0,w,h);
+  
+  const haRatio=totalPhotons>0?hAlphaCount/Math.max(1,totalPhotons):0;
+  const redShift=Math.min(1,haRatio*3);
+  
+  // Draw nebula blobs
+  for(const blob of nebulaBlobs){
+    const pulse=1+0.1*Math.sin(t*0.5+blob.phase);
+    const r=blob.r*pulse;
+    const grd=ctx.createRadialGradient(blob.x,blob.y,0,blob.x,blob.y,r);
+    
+    const baseR=Math.round(30+redShift*150);
+    const baseG=Math.round(40+20*(1-redShift));
+    const baseB=Math.round(80*(1-redShift*0.5)+30);
+    const a=blob.br*(0.5+redShift*0.5);
+    
+    grd.addColorStop(0,`rgba(${baseR+40},${baseG+20},${baseB+20},${a})`);
+    grd.addColorStop(0.5,`rgba(${baseR},${baseG},${baseB},${a*0.4})`);
+    grd.addColorStop(1,`rgba(${baseR},${baseG},${baseB},0)`);
+    ctx.fillStyle=grd;
+    ctx.beginPath();ctx.arc(blob.x,blob.y,r,0,Math.PI*2);ctx.fill();
+  }
+  
+  // Draw flashes
+  for(const fl of nebulaFlashes){
+    const alpha=(1-fl.age/fl.life)*0.6;
+    const r=fl.r*(1+fl.age/fl.life);
+    const grd=ctx.createRadialGradient(fl.x,fl.y,0,fl.x,fl.y,r);
+    grd.addColorStop(0,`rgba(${fl.col.r},${fl.col.g},${fl.col.b},${alpha})`);
+    grd.addColorStop(0.5,`rgba(${fl.col.r},${fl.col.g},${fl.col.b},${alpha*0.3})`);
+    grd.addColorStop(1,`rgba(${fl.col.r},${fl.col.g},${fl.col.b},0)`);
+    ctx.fillStyle=grd;ctx.beginPath();ctx.arc(fl.x,fl.y,r,0,Math.PI*2);ctx.fill();
+  }
+  
+  // Stars
+  for(const s of nebulaStars){
+    const tw=0.5+0.5*Math.sin(t*2+s.twinkle);
+    ctx.fillStyle=`rgba(255,255,255,${s.br*tw})`;
+    ctx.beginPath();ctx.arc(s.x,s.y,s.r,0,Math.PI*2);ctx.fill();
+  }
+  
+  // Central star
+  const cx=w*0.5,cy=h*0.45;
+  const sgrd=ctx.createRadialGradient(cx,cy,0,cx,cy,25);
+  sgrd.addColorStop(0,'rgba(200,220,255,0.7)');
+  sgrd.addColorStop(0.2,'rgba(150,180,255,0.3)');
+  sgrd.addColorStop(0.5,'rgba(100,150,255,0.08)');
+  sgrd.addColorStop(1,'rgba(100,150,255,0)');
+  ctx.fillStyle=sgrd;ctx.beginPath();ctx.arc(cx,cy,25,0,Math.PI*2);ctx.fill();
+  ctx.fillStyle='rgba(220,235,255,0.9)';ctx.beginPath();ctx.arc(cx,cy,2,0,Math.PI*2);ctx.fill();
+  
+  // Label
+  if(totalCascades>0){
+    ctx.fillStyle='rgba(226,232,240,0.7)';ctx.font='bold 11px system-ui';ctx.textAlign='center';
+    ctx.fillText(`Hα fraction: ${(haRatio*100).toFixed(1)}%`,w*0.5,h-15);
+  }
+}
+
+function drawSpectrum(){
+  const w=specC.width,h=specC.height;
+  const ctx=sctx;
+  ctx.clearRect(0,0,w,h);
+  ctx.fillStyle='#0a0e17';
+  ctx.fillRect(0,0,w,h);
+  
+  const mt=28,mb=25,ml=10,mr=10;
+  const pw=w-ml-mr,ph=h-mt-mb;
+  
+  // Wavelength mapping (piecewise)
+  function wlToX(wl){
+    if(wl<380)return ml+(wl-50)/(380-50)*pw*0.2;
+    if(wl<800)return ml+pw*0.2+(wl-380)/(800-380)*pw*0.5;
+    return ml+pw*0.7+(wl-800)/(5000-800)*pw*0.3;
+  }
+  
+  // Draw visible range highlight
+  const vl=wlToX(380),vr=wlToX(780);
+  const vgrd=ctx.createLinearGradient(vl,0,vr,0);
+  for(let i=0;i<=20;i++){
+    const wl=380+i*20;
+    const c=wlToRGB(wl);
+    vgrd.addColorStop(i/20,`rgba(${c.r},${c.g},${c.b},0.06)`);
+  }
+  ctx.fillStyle=vgrd;
+  ctx.fillRect(vl,mt,vr-vl,ph);
+  
+  // Region labels
+  ctx.fillStyle='#475569';ctx.font='9px system-ui';ctx.textAlign='center';
+  ctx.fillText('UV (Lyman)',ml+pw*0.1,mt-5);
+  ctx.fillText('Visible (Balmer)',ml+pw*0.45,mt-5);
+  ctx.fillText('IR (Paschen/Brackett)',ml+pw*0.85,mt-5);
+  
+  // Find max count
+  let maxCount=1;
+  for(const k in spectrumData)if(spectrumData[k]>maxCount)maxCount=spectrumData[k];
+  
+  // Draw spectral lines
+  const drawnLines={};
+  for(let nu=2;nu<=10;nu++){
+    for(let nl=1;nl<nu;nl++){
+      const wl=wavelengthNM(nu,nl);
+      if(wl>5000)continue;
+      const x=wlToX(wl);
+      const key=nu+'_'+nl;
+      const count=spectrumData[key]||0;
+      const col=wlToRGB(wl);
+      
+      // Always show faint line positions
+      ctx.strokeStyle=`rgba(${col.r},${col.g},${col.b},0.15)`;
+      ctx.lineWidth=1;
+      ctx.beginPath();ctx.moveTo(x,mt+ph);ctx.lineTo(x,mt+ph-5);ctx.stroke();
+      
+      if(count>0){
+        const barH=Math.max(4,(count/maxCount)*ph*0.85);
+        const grd=ctx.createLinearGradient(0,mt+ph-barH,0,mt+ph);
+        grd.addColorStop(0,`rgba(${col.r},${col.g},${col.b},0.9)`);
+        grd.addColorStop(1,`rgba(${col.r},${col.g},${col.b},0.3)`);
+        ctx.fillStyle=grd;
+        const bw=Math.max(3,Math.min(8,pw/40));
+        ctx.fillRect(x-bw/2,mt+ph-barH,bw,barH);
+        
+        // Glow
+        ctx.shadowColor=col.css;ctx.shadowBlur=6;
+        ctx.fillRect(x-bw/2,mt+ph-barH,bw,barH);
+        ctx.shadowBlur=0;
+        
+        // Count label
+        if(barH>15){
+          ctx.fillStyle=`rgba(${Math.min(255,col.r+80)},${Math.min(255,col.g+80)},${Math.min(255,col.b+80)},0.9)`;
+          ctx.font='bold 9px system-ui';ctx.textAlign='center';
+          ctx.fillText(count,x,mt+ph-barH-3);
+        }
+      }
+      
+      // Wavelength tick labels for key lines
+      const name=transName(nu,nl);
+      if((nu<=6&&nl<=3)||(count>0&&count>maxCount*0.1)){
+        if(!drawnLines[Math.round(x/20)]){
+          drawnLines[Math.round(x/20)]=true;
+          ctx.save();
+          ctx.translate(x,mt+ph+3);
+          ctx.rotate(Math.PI/4);
+          ctx.fillStyle=count>0?`rgba(${col.r},${col.g},${col.b},0.8)`:'#475569';
+          ctx.font='8px system-ui';ctx.textAlign='left';
+          ctx.fillText(name,0,0);
+          ctx.restore();
+        }
+      }
+    }
+  }
+  
+  // Axis line
+  ctx.strokeStyle='rgba(148,163,184,0.3)';ctx.lineWidth=1;
+  ctx.beginPath();ctx.moveTo(ml,mt+ph);ctx.lineTo(w-mr,mt+ph);ctx.stroke();
+  
+  // Wavelength markers
+  const markers=[100,200,380,486,656,780,1000,1500,2000,3000];
+  ctx.fillStyle='#475569';ctx.font='8px system-ui';ctx.textAlign='center';
+  for(const wl of markers){
+    if(wl>5000)continue;
+    const x=wlToX(wl);
+    ctx.beginPath();ctx.moveTo(x,mt+ph);ctx.lineTo(x,mt+ph+3);ctx.stroke();
+    ctx.fillText(wl+'nm',x,mt+ph+13);
+  }
+}
+
+function mainLoop(timestamp){
+  const dt=Math.min(0.05,(timestamp-lastTime)/1000);
+  lastTime=timestamp;
+  
+  update(dt);
+  drawAtom(timestamp/1000);
+  drawNebula(timestamp/1000);
+  drawSpectrum();
+  
+  requestAnimationFrame(mainLoop);
+}
+
+window.addEventListener('resize',resize);
+resize();
+lastTime=performance.now();
+requestAnimationFrame(mainLoop);
+</script>
+</body>
+</html>

@@ -1,0 +1,614 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Transition Energy &amp; Photon Calculator</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{background:#0a0e17;color:#e2e8f0;font-family:system-ui,-apple-system,sans-serif;overflow-x:hidden;min-height:100vh}
+#app{max-width:720px;margin:0 auto;padding:16px}
+header{text-align:center;padding:12px 0 8px;border-bottom:1px solid #1e293b;margin-bottom:12px}
+header h1{font-size:1.25rem;font-weight:600;color:#e2e8f0;letter-spacing:-0.01em}
+header h1 span{color:#34d399}
+header .subtitle{font-size:0.78rem;color:#64748b;margin-top:4px;font-family:'Courier New',monospace}
+.controls{display:flex;flex-direction:column;gap:8px;margin-bottom:12px}
+.ctrl-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.ctrl-row label{font-size:0.75rem;color:#94a3b8;min-width:72px;font-weight:500}
+.btn-group{display:flex;gap:3px;flex-wrap:wrap}
+.nbtn{background:#1e293b;border:1px solid #334155;color:#94a3b8;padding:4px 8px;border-radius:4px;cursor:pointer;font-size:0.72rem;font-family:inherit;min-width:28px;text-align:center;transition:all .15s}
+.nbtn:hover{background:#334155;color:#e2e8f0}
+.nbtn.active-i{background:rgba(52,211,153,0.15);color:#34d399;border-color:#34d399;box-shadow:0 0 6px rgba(52,211,153,0.2)}
+.nbtn.active-f{background:rgba(96,165,250,0.15);color:#60a5fa;border-color:#60a5fa;box-shadow:0 0 6px rgba(96,165,250,0.2)}
+.ubtn{background:#1e293b;border:1px solid #334155;color:#94a3b8;padding:4px 10px;border-radius:4px;cursor:pointer;font-size:0.72rem;font-family:inherit;transition:all .15s}
+.ubtn:hover{background:#334155;color:#e2e8f0}
+.ubtn.active{background:rgba(52,211,153,0.15);color:#34d399;border-color:#34d399}
+.bottom-ctrls{display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.main-content{display:flex;gap:12px;margin-bottom:12px}
+.diagram-wrap{flex:1;min-width:0;background:#0f172a;border:1px solid #1e293b;border-radius:8px;overflow:hidden;position:relative}
+.diagram-wrap canvas{display:block;width:100%;height:100%}
+.results-panel{width:260px;flex-shrink:0;display:flex;flex-direction:column;gap:8px}
+.result-card{background:rgba(15,23,42,0.9);border:1px solid #1e293b;border-radius:8px;padding:10px 12px}
+.result-card h3{font-size:0.68rem;color:#64748b;text-transform:uppercase;letter-spacing:0.05em;margin-bottom:6px}
+.transition-badge{display:inline-flex;align-items:center;gap:4px;padding:3px 8px;border-radius:4px;font-size:0.72rem;font-weight:600}
+.emission-badge{background:rgba(251,146,60,0.15);color:#fb923c;border:1px solid rgba(251,146,60,0.3)}
+.absorption-badge{background:rgba(96,165,250,0.15);color:#60a5fa;border:1px solid rgba(96,165,250,0.3)}
+.same-badge{background:rgba(100,116,139,0.15);color:#64748b;border:1px solid rgba(100,116,139,0.3)}
+.val-row{display:flex;justify-content:space-between;align-items:baseline;padding:3px 0;border-bottom:1px solid #1e293b}
+.val-row:last-child{border-bottom:none}
+.val-label{font-size:0.72rem;color:#94a3b8}
+.val-num{font-size:0.78rem;color:#e2e8f0;font-family:'Courier New',monospace;font-weight:500}
+.color-swatch-row{display:flex;align-items:center;gap:8px;margin-top:4px}
+.color-swatch{width:36px;height:36px;border-radius:6px;border:2px solid #334155;position:relative;overflow:hidden}
+.color-swatch-inner{width:100%;height:100%;border-radius:4px}
+.swatch-label{font-size:0.72rem;color:#94a3b8}
+.swatch-wl{font-size:0.85rem;font-weight:600;color:#e2e8f0}
+.series-name{font-size:0.72rem;color:#34d399;font-style:italic}
+.spectrum-section{margin-bottom:12px;background:rgba(15,23,42,0.9);border:1px solid #1e293b;border-radius:8px;padding:10px 12px}
+.spectrum-section h3{font-size:0.68rem;color:#64748b;text-transform:uppercase;letter-spacing:0.05em;margin-bottom:6px}
+.spectrum-canvas-wrap{position:relative;height:50px}
+.spectrum-canvas-wrap canvas{display:block;width:100%;height:100%}
+.steps-section{margin-bottom:16px}
+#steps-toggle{background:#1e293b;border:1px solid #334155;color:#94a3b8;padding:8px 14px;border-radius:6px;cursor:pointer;font-size:0.78rem;font-family:inherit;width:100%;text-align:left;transition:all .15s}
+#steps-toggle:hover{background:#334155;color:#e2e8f0}
+#steps-content{background:rgba(15,23,42,0.9);border:1px solid #1e293b;border-radius:0 0 8px 8px;padding:12px 14px;margin-top:-1px;display:none;font-family:'Courier New',monospace;font-size:0.75rem;line-height:1.8;color:#cbd5e1}
+#steps-content.show{display:block}
+.step-line{padding:2px 0}
+.step-eq{color:#34d399}
+.step-val{color:#fbbf24}
+.step-label{color:#94a3b8}
+@media(max-width:700px){
+.main-content{flex-direction:column}
+.results-panel{width:100%}
+.results-panel .result-card{display:flex;flex-wrap:wrap;gap:8px}
+}
+</style>
+</head>
+<body>
+<div id="app">
+<header>
+<h1>⚛ Transition Energy &amp; <span>Photon</span> Calculator</h1>
+<p class="subtitle">ΔE = hf = hc/λ &mdash; Hydrogen Atom</p>
+</header>
+<div class="controls">
+<div class="ctrl-row">
+<label>Initial n<sub>i</sub></label>
+<div class="btn-group" id="ni-group"></div>
+</div>
+<div class="ctrl-row">
+<label>Final n<sub>f</sub></label>
+<div class="btn-group" id="nf-group"></div>
+</div>
+<div class="bottom-ctrls">
+<div class="ctrl-row">
+<label>Units</label>
+<div class="btn-group" id="unit-group">
+<button class="ubtn active" data-u="eV">eV</button>
+<button class="ubtn" data-u="J">Joules</button>
+<button class="ubtn" data-u="cm">cm⁻¹</button>
+</div>
+</div>
+</div>
+</div>
+<div class="main-content">
+<div class="diagram-wrap">
+<canvas id="diagram"></canvas>
+</div>
+<div class="results-panel">
+<div class="result-card">
+<h3>Transition</h3>
+<div id="transition-info"></div>
+</div>
+<div class="result-card">
+<h3>Photon Properties</h3>
+<div id="photon-props"></div>
+</div>
+<div class="result-card">
+<h3>Photon Color</h3>
+<div id="color-info"></div>
+</div>
+</div>
+</div>
+<div class="spectrum-section">
+<h3>Electromagnetic Spectrum</h3>
+<div class="spectrum-canvas-wrap">
+<canvas id="spectrum"></canvas>
+</div>
+</div>
+<div class="steps-section">
+<button id="steps-toggle">▶ Show Step-by-Step Calculation</button>
+<div id="steps-content"></div>
+</div>
+</div>
+
+<script>
+(function(){
+
+const H_EV=4.135667696e-15,H_J=6.62607015e-34,C=2.99792458e8,EV_J=1.602176634e-19;
+let ni=3,nf=2,unit='eV',showSteps=false,time=0,animT=0,photonProgress=0;
+let diagCanvas,diagCtx,specCanvas,specCtx;
+let lastTimestamp=0;
+
+function E(n){return -13.6/(n*n)}
+
+function compute(){
+  const Ei=E(ni),Ef=E(nf),dE=Ef-Ei,pE=Math.abs(dE),pJ=pE*EV_J;
+  const f=pE/H_EV,wl=C/f,wl_nm=wl*1e9,wn=1/(wl*100);
+  const isEm=ni>nf,isAbs=ni<nf;
+  return{Ei,Ef,dE,pE,pJ,f,wl_nm,wn,isEm,isAbs,same:ni===nf};
+}
+
+function wlToRGB(nm){
+  if(nm<380)return{r:120,g:80,b:220,label:'Ultraviolet'};
+  if(nm>780)return{r:160,g:40,b:40,label:'Infrared'};
+  let r=0,g=0,b=0;
+  if(nm<440){r=-(nm-440)/(440-380);g=0;b=1;}
+  else if(nm<490){r=0;g=(nm-440)/(490-440);b=1;}
+  else if(nm<510){r=0;g=1;b=-(nm-510)/(510-490);}
+  else if(nm<580){r=(nm-510)/(580-510);g=1;b=0;}
+  else if(nm<645){r=1;g=-(nm-645)/(645-580);b=0;}
+  else{r=1;g=0;b=0;}
+  let fac=1;
+  if(nm<420)fac=0.3+0.7*(nm-380)/40;
+  else if(nm>700)fac=0.3+0.7*(780-nm)/80;
+  return{r:Math.round(r*fac*255),g:Math.round(g*fac*255),b:Math.round(b*fac*255),label:'Visible'};
+}
+
+function rgbStr(c){return`rgb(${c.r},${c.g},${c.b})`}
+
+function seriesName(lower){
+  const names={1:'Lyman',2:'Balmer',3:'Paschen',4:'Brackett',5:'Pfund',6:'Humphreys'};
+  return names[lower]||(lower<=10?'n='+lower+' series':'');
+}
+
+function sciNot(v,d){
+  if(v===0)return'0';
+  const e=Math.floor(Math.log10(Math.abs(v)));
+  const m=v/Math.pow(10,e);
+  if(Math.abs(e)<=2)return v.toFixed(d||4);
+  return m.toFixed(d||3)+' × 10<sup>'+e+'</sup>';
+}
+
+function levelY(n,top,h){
+  return top+h-(n-1)/9*h;
+}
+
+function drawDiagram(ts){
+  const dpr=window.devicePixelRatio||1;
+  const rect=diagCanvas.getBoundingClientRect();
+  const w=rect.width,h=rect.height;
+  diagCanvas.width=w*dpr;
+  diagCanvas.height=h*dpr;
+  const ctx=diagCtx;
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  ctx.fillStyle='#0f172a';
+  ctx.fillRect(0,0,w,h);
+
+  const margin={t:20,b:20,l:46,r:62};
+  const cw=w-margin.l-margin.r,ch=h-margin.t-margin.b;
+  const data=compute();
+  const pColor=data.same?{r:100,g:100,b:100,label:'N/A'}:wlToRGB(data.wl_nm);
+
+  // Draw 0eV reference
+  ctx.strokeStyle='#1e293b';
+  ctx.lineWidth=1;
+  ctx.setLineDash([4,4]);
+  const y0=margin.t;
+  ctx.beginPath();ctx.moveTo(margin.l,y0);ctx.lineTo(margin.l+cw,y0);ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.fillStyle='#475569';ctx.font='9px system-ui';ctx.textAlign='left';
+  ctx.fillText('0 eV (ionization)',margin.l+cw+4,y0+3);
+
+  // Energy levels
+  for(let n=1;n<=10;n++){
+    const y=levelY(n,margin.t,ch);
+    const isI=n===ni,isF=n===nf;
+    const pulse=Math.sin(time*3+n*0.5)*0.3+0.7;
+
+    if(isI&&isF){
+      ctx.strokeStyle=`rgba(167,139,250,${0.6+pulse*0.4})`;
+      ctx.lineWidth=2.5;
+    }else if(isI){
+      ctx.strokeStyle=`rgba(52,211,153,${0.5+pulse*0.5})`;
+      ctx.lineWidth=2;
+    }else if(isF){
+      ctx.strokeStyle=`rgba(96,165,250,${0.5+pulse*0.5})`;
+      ctx.lineWidth=2;
+    }else{
+      ctx.strokeStyle='#334155';
+      ctx.lineWidth=1;
+    }
+    ctx.beginPath();ctx.moveTo(margin.l,y);ctx.lineTo(margin.l+cw,y);ctx.stroke();
+
+    // Glow
+    if(isI||isF){
+      const gc=isI?'52,211,153':'96,165,250';
+      if(isI&&isF){}
+      ctx.save();
+      ctx.shadowBlur=8*pulse;
+      ctx.shadowColor=isI?'rgba(52,211,153,0.4)':'rgba(96,165,250,0.4)';
+      ctx.strokeStyle='transparent';
+      ctx.beginPath();ctx.moveTo(margin.l,y);ctx.lineTo(margin.l+cw,y);ctx.stroke();
+      ctx.restore();
+    }
+
+    // Labels left
+    ctx.fillStyle=(isI||isF)?'#e2e8f0':'#64748b';
+    ctx.font=(isI||isF)?'bold 10px system-ui':'10px system-ui';
+    ctx.textAlign='right';
+    ctx.fillText('n='+n,margin.l-6,y+3.5);
+
+    // Labels right - energy
+    const eVal=E(n);
+    ctx.fillStyle=(isI||isF)?'#94a3b8':'#475569';
+    ctx.font='9px Courier New,monospace';
+    ctx.textAlign='left';
+    ctx.fillText(eVal.toFixed(3)+' eV',margin.l+cw+4,y+3.5);
+  }
+
+  // Electron dot on initial level
+  if(!data.same){
+    const yI=levelY(ni,margin.t,ch);
+    const yF=levelY(nf,margin.t,ch);
+    const cx=margin.l+cw*0.25;
+
+    // Electron dot
+    const ePulse=0.6+Math.sin(time*4)*0.4;
+    ctx.beginPath();
+    ctx.arc(cx,yI,4,0,Math.PI*2);
+    ctx.fillStyle=`rgba(52,211,153,${ePulse})`;
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(cx,yI,7,0,Math.PI*2);
+    ctx.strokeStyle=`rgba(52,211,153,${ePulse*0.3})`;
+    ctx.lineWidth=1;
+    ctx.stroke();
+
+    // Ghost dot at final
+    ctx.beginPath();
+    ctx.arc(cx,yF,4,0,Math.PI*2);
+    ctx.fillStyle='rgba(96,165,250,0.25)';
+    ctx.fill();
+
+    // Photon animation
+    const photonX=margin.l+cw*0.65;
+    const dir=data.isEm?1:-1; // 1=downward (emission), -1=upward (absorption)
+    const yStart=data.isEm?yI:yF; // where photon originates - wait...
+    // For emission: electron goes from ni(higher) to nf(lower), photon emitted going outward from atom
+    // For absorption: photon comes in, electron goes from ni(lower) to nf(higher)
+    // Visually: photon travels between the two levels
+    const yTop=Math.min(yI,yF),yBot=Math.max(yI,yF);
+    const pathLen=yBot-yTop;
+
+    // Animate photon packet traveling
+    const speed=0.6; // cycles per second
+    const p=(time*speed)%1; // 0 to 1
+    const photonY=data.isEm?yTop+p*pathLen:yBot-p*pathLen;
+
+    // Wave packet envelope
+    const envWidth=pathLen*0.3;
+    const freq_vis=Math.max(3,Math.min(20,300/data.wl_nm*10));
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(margin.l,yTop-5,cw,pathLen+10);
+    ctx.clip();
+
+    // Draw sinusoidal wave
+    const col=rgbStr(pColor);
+    ctx.strokeStyle=col;
+    ctx.lineWidth=2;
+    ctx.globalAlpha=0.9;
+    ctx.beginPath();
+    for(let dy=-pathLen*0.6;dy<=pathLen*0.6;dy+=1){
+      const wy=photonY+dy;
+      const env=Math.exp(-0.5*Math.pow(dy/envWidth,2));
+      const wave=Math.sin(dy*freq_vis*0.05+time*8)*12*env;
+      if(dy===-pathLen*0.6)ctx.moveTo(photonX+wave,wy);
+      else ctx.lineTo(photonX+wave,wy);
+    }
+    ctx.stroke();
+
+    // Bright center glow
+    const grd=ctx.createRadialGradient(photonX,photonY,0,photonX,photonY,18);
+    grd.addColorStop(0,`rgba(${pColor.r},${pColor.g},${pColor.b},0.6)`);
+    grd.addColorStop(1,`rgba(${pColor.r},${pColor.g},${pColor.b},0)`);
+    ctx.fillStyle=grd;
+    ctx.globalAlpha=0.8+Math.sin(time*6)*0.2;
+    ctx.fillRect(photonX-20,photonY-20,40,40);
+    ctx.globalAlpha=1;
+    ctx.restore();
+
+    // Arrow showing direction
+    const arrowX=margin.l+cw*0.42;
+    const arrowYmid=(yI+yF)/2;
+    const arrowLen=Math.min(pathLen*0.3,30);
+    ctx.strokeStyle=data.isEm?'#fb923c':'#60a5fa';
+    ctx.lineWidth=1.5;
+    ctx.beginPath();
+    ctx.moveTo(arrowX,arrowYmid-arrowLen);
+    ctx.lineTo(arrowX,arrowYmid+arrowLen);
+    ctx.stroke();
+    // Arrowhead
+    const aDir=data.isEm?1:-1;
+    const aTip=arrowYmid+aDir*arrowLen;
+    ctx.beginPath();
+    ctx.moveTo(arrowX,aTip);
+    ctx.lineTo(arrowX-5,aTip-aDir*8);
+    ctx.lineTo(arrowX+5,aTip-aDir*8);
+    ctx.closePath();
+    ctx.fillStyle=data.isEm?'#fb923c':'#60a5fa';
+    ctx.fill();
+
+    // Label
+    ctx.fillStyle=data.isEm?'#fb923c':'#60a5fa';
+    ctx.font='bold 9px system-ui';
+    ctx.textAlign='center';
+    ctx.fillText(data.isEm?'e⁻ ↓':'e⁻ ↑',arrowX,arrowYmid-arrowLen-6);
+
+    // Photon label
+    ctx.fillStyle=col;
+    ctx.font='bold 9px system-ui';
+    ctx.textAlign='center';
+    ctx.fillText('γ photon',photonX,(data.isEm?yTop:yBot)+(data.isEm?-10:14));
+  }
+
+  // Title labels
+  ctx.fillStyle='#34d399';ctx.font='bold 9px system-ui';ctx.textAlign='left';
+  ctx.fillText('● n_i',margin.l,h-4);
+  ctx.fillStyle='#60a5fa';
+  ctx.fillText('● n_f',margin.l+40,h-4);
+}
+
+function drawSpectrum(){
+  const dpr=window.devicePixelRatio||1;
+  const rect=specCanvas.getBoundingClientRect();
+  const w=rect.width,h=rect.height;
+  specCanvas.width=w*dpr;
+  specCanvas.height=h*dpr;
+  const ctx=specCtx;
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  ctx.fillStyle='#0f172a';
+  ctx.fillRect(0,0,w,h);
+
+  const pad=10;
+  const barH=18;
+  const barY=8;
+  const barW=w-pad*2;
+
+  // Spectrum range: log scale from 50nm to 5000nm
+  const minLog=Math.log10(50),maxLog=Math.log10(5000);
+
+  // Draw spectrum bar
+  for(let x=0;x<barW;x++){
+    const logWl=minLog+(x/barW)*(maxLog-minLog);
+    const wl=Math.pow(10,logWl);
+    const c=wlToRGB(wl);
+    if(wl>=380&&wl<=780){
+      ctx.fillStyle=rgbStr(c);
+    }else if(wl<380){
+      const f=Math.max(0.1,1-(380-wl)/330);
+      ctx.fillStyle=`rgba(100,60,180,${f})`;
+    }else{
+      const f=Math.max(0.1,1-(wl-780)/4220);
+      ctx.fillStyle=`rgba(120,30,30,${f})`;
+    }
+    ctx.fillRect(pad+x,barY,1,barH);
+  }
+
+  // Border
+  ctx.strokeStyle='#334155';ctx.lineWidth=1;
+  ctx.strokeRect(pad,barY,barW,barH);
+
+  // Region labels
+  ctx.font='8px system-ui';ctx.textAlign='center';
+  const regions=[{nm:100,label:'UV'},{nm:430,label:'V'},{nm:470,label:'B'},{nm:530,label:'G'},{nm:575,label:'Y'},{nm:605,label:'O'},{nm:680,label:'R'},{nm:1500,label:'IR'}];
+  regions.forEach(r=>{
+    const x=pad+((Math.log10(r.nm)-minLog)/(maxLog-minLog))*barW;
+    if(x>pad&&x<pad+barW){
+      ctx.fillStyle='rgba(255,255,255,0.7)';
+      ctx.fillText(r.label,x,barY+barH+10);
+    }
+  });
+
+  // Tick marks for key wavelengths
+  [100,200,380,500,780,1000,2000,5000].forEach(nm=>{
+    const x=pad+((Math.log10(nm)-minLog)/(maxLog-minLog))*barW;
+    if(x>=pad&&x<=pad+barW){
+      ctx.strokeStyle='#475569';ctx.lineWidth=0.5;
+      ctx.beginPath();ctx.moveTo(x,barY+barH);ctx.lineTo(x,barY+barH+3);ctx.stroke();
+      ctx.fillStyle='#475569';ctx.font='7px system-ui';ctx.textAlign='center';
+      ctx.fillText(nm+'nm',x,barY+barH+18);
+    }
+  });
+
+  // Pointer for current photon
+  const data=compute();
+  if(!data.same){
+    const logWl=Math.log10(Math.max(50,Math.min(5000,data.wl_nm)));
+    const px=pad+((logWl-minLog)/(maxLog-minLog))*barW;
+    const pColor=wlToRGB(data.wl_nm);
+    const pulse=0.7+Math.sin(time*4)*0.3;
+
+    // Vertical line
+    ctx.strokeStyle=rgbStr(pColor);
+    ctx.lineWidth=2;
+    ctx.globalAlpha=pulse;
+    ctx.beginPath();ctx.moveTo(px,barY-2);ctx.lineTo(px,barY+barH+2);ctx.stroke();
+    ctx.globalAlpha=1;
+
+    // Triangle pointer
+    ctx.fillStyle=rgbStr(pColor);
+    ctx.beginPath();
+    ctx.moveTo(px,barY-2);
+    ctx.lineTo(px-5,barY-8);
+    ctx.lineTo(px+5,barY-8);
+    ctx.closePath();
+    ctx.fill();
+
+    // Glow
+    const grd=ctx.createRadialGradient(px,barY+barH/2,0,px,barY+barH/2,15);
+    grd.addColorStop(0,`rgba(${pColor.r},${pColor.g},${pColor.b},${0.4*pulse})`);
+    grd.addColorStop(1,'rgba(0,0,0,0)');
+    ctx.fillStyle=grd;
+    ctx.fillRect(px-15,barY-5,30,barH+10);
+  }
+}
+
+function updateResults(){
+  const data=compute();
+  const ti=document.getElementById('transition-info');
+  const pp=document.getElementById('photon-props');
+  const ci=document.getElementById('color-info');
+
+  // Transition info
+  if(data.same){
+    ti.innerHTML=`<div class="transition-badge same-badge">No Transition (n<sub>i</sub> = n<sub>f</sub>)</div>
+      <div style="margin-top:6px;font-size:0.72rem;color:#64748b">Select different levels</div>`;
+    pp.innerHTML='<div style="color:#475569;font-size:0.75rem">—</div>';
+    ci.innerHTML='<div style="color:#475569;font-size:0.75rem">—</div>';
+  }else{
+    const lower=Math.min(ni,nf);
+    const sName=seriesName(lower);
+    const badge=data.isEm?'emission-badge':'absorption-badge';
+    const arrow=data.isEm?'↓':'↑';
+    const type=data.isEm?'Emission':'Absorption';
+    ti.innerHTML=`<div class="transition-badge ${badge}">${type} ${arrow} &nbsp; n=${ni} → n=${nf}</div>
+      <div class="series-name" style="margin-top:6px">${sName} Series</div>
+      <div style="margin-top:4px"><div class="val-row"><span class="val-label">E<sub>i</sub> (n=${ni})</span><span class="val-num">${data.Ei.toFixed(4)} eV</span></div>
+      <div class="val-row"><span class="val-label">E<sub>f</sub> (n=${nf})</span><span class="val-num">${data.Ef.toFixed(4)} eV</span></div></div>`;
+
+    // Photon properties
+    let eStr,eLabel;
+    if(unit==='eV'){eStr=data.pE<0.01?sciNot(data.pE,4):data.pE.toFixed(4);eLabel='eV';}
+    else if(unit==='J'){eStr=sciNot(data.pJ,4);eLabel='J';}
+    else{eStr=data.wn.toFixed(2);eLabel='cm⁻¹';}
+
+    const fTHz=(data.f/1e12);
+    pp.innerHTML=`
+      <div class="val-row"><span class="val-label">ΔE</span><span class="val-num">${eStr} ${eLabel}</span></div>
+      <div class="val-row"><span class="val-label">f</span><span class="val-num">${sciNot(data.f,4)} Hz</span></div>
+      <div class="val-row"><span class="val-label">f</span><span class="val-num">${fTHz<1?fTHz.toFixed(4):fTHz.toFixed(2)} THz</span></div>
+      <div class="val-row"><span class="val-label">λ</span><span class="val-num">${data.wl_nm<1?sciNot(data.wl_nm,3):data.wl_nm.toFixed(2)} nm</span></div>
+      <div class="val-row"><span class="val-label">ν̃</span><span class="val-num">${sciNot(data.wn,4)} cm⁻¹</span></div>`;
+
+    // Color info
+    const pColor=wlToRGB(data.wl_nm);
+    const colStr=rgbStr(pColor);
+    let regionLabel=pColor.label;
+    if(data.wl_nm>=380&&data.wl_nm<=780){
+      if(data.wl_nm<450)regionLabel='Violet';
+      else if(data.wl_nm<495)regionLabel='Blue';
+      else if(data.wl_nm<570)regionLabel='Green';
+      else if(data.wl_nm<590)regionLabel='Yellow';
+      else if(data.wl_nm<620)regionLabel='Orange';
+      else regionLabel='Red';
+    }
+    ci.innerHTML=`<div class="color-swatch-row">
+      <div class="color-swatch"><div class="color-swatch-inner" style="background:${colStr};box-shadow:0 0 12px ${colStr}"></div></div>
+      <div><div class="swatch-wl">${data.wl_nm.toFixed(1)} nm</div>
+      <div class="swatch-label">${regionLabel}</div></div></div>`;
+  }
+
+  updateSteps();
+}
+
+function updateSteps(){
+  const data=compute();
+  const el=document.getElementById('steps-content');
+  if(data.same){el.innerHTML='<div style="color:#64748b">Select different levels to see calculation.</div>';return;}
+
+  const lines=[
+    `<div class="step-line"><span class="step-label">Step 1:</span> <span class="step-eq">E<sub>i</sub> = -13.6 / n<sub>i</sub>²</span> = -13.6 / ${ni}² = <span class="step-val">${data.Ei.toFixed(4)} eV</span></div>`,
+    `<div class="step-line"><span class="step-label">Step 2:</span> <span class="step-eq">E<sub>f</sub> = -13.6 / n<sub>f</sub>²</span> = -13.6 / ${nf}² = <span class="step-val">${data.Ef.toFixed(4)} eV</span></div>`,
+    `<div class="step-line"><span class="step-label">Step 3:</span> <span class="step-eq">ΔE = E<sub>f</sub> - E<sub>i</sub></span> = ${data.Ef.toFixed(4)} - (${data.Ei.toFixed(4)}) = <span class="step-val">${data.dE>0?'+':''}${data.dE.toFixed(4)} eV</span></div>`,
+    `<div class="step-line"><span class="step-label">Step 4:</span> <span class="step-eq">|ΔE|</span> = <span class="step-val">${data.pE.toFixed(4)} eV</span> = <span class="step-val">${sciNot(data.pJ,4)} J</span></div>`,
+    `<div class="step-line"><span class="step-label">Step 5:</span> <span class="step-eq">f = |ΔE| / h</span> = ${data.pE.toFixed(4)} / ${sciNot(H_EV,4)} = <span class="step-val">${sciNot(data.f,4)} Hz</span></div>`,
+    `<div class="step-line"><span class="step-label">Step 6:</span> <span class="step-eq">λ = c / f</span> = ${sciNot(C,4)} / ${sciNot(data.f,4)} = <span class="step-val">${data.wl_nm.toFixed(2)} nm</span></div>`,
+    `<div class="step-line"><span class="step-label">Step 7:</span> <span class="step-eq">ν̃ = 1 / λ</span> = 1 / ${sciNot(data.wl_nm*1e-7,4)} cm = <span class="step-val">${sciNot(data.wn,4)} cm⁻¹</span></div>`,
+    `<div class="step-line" style="margin-top:6px;padding-top:6px;border-top:1px solid #1e293b"><span class="step-label">Result:</span> This is a${data.isEm?' emission':' absorption'} photon with λ = <span class="step-val">${data.wl_nm.toFixed(1)} nm</span> (${wlToRGB(data.wl_nm).label})</div>`
+  ];
+  el.innerHTML=lines.join('');
+}
+
+function setupControls(){
+  // ni buttons
+  const niG=document.getElementById('ni-group');
+  for(let n=1;n<=10;n++){
+    const btn=document.createElement('button');
+    btn.className='nbtn'+(n===ni?' active-i':'');
+    btn.textContent=n;
+    btn.addEventListener('click',()=>{
+      ni=n;
+      document.querySelectorAll('#ni-group .nbtn').forEach(b=>b.classList.remove('active-i'));
+      btn.classList.add('active-i');
+      updateResults();
+    });
+    niG.appendChild(btn);
+  }
+
+  // nf buttons
+  const nfG=document.getElementById('nf-group');
+  for(let n=1;n<=10;n++){
+    const btn=document.createElement('button');
+    btn.className='nbtn'+(n===nf?' active-f':'');
+    btn.textContent=n;
+    btn.addEventListener('click',()=>{
+      nf=n;
+      document.querySelectorAll('#nf-group .nbtn').forEach(b=>b.classList.remove('active-f'));
+      btn.classList.add('active-f');
+      updateResults();
+    });
+    nfG.appendChild(btn);
+  }
+
+  // Unit buttons
+  document.querySelectorAll('.ubtn').forEach(btn=>{
+    btn.addEventListener('click',()=>{
+      unit=btn.dataset.u;
+      document.querySelectorAll('.ubtn').forEach(b=>b.classList.remove('active'));
+      btn.classList.add('active');
+      updateResults();
+    });
+  });
+
+  // Steps toggle
+  document.getElementById('steps-toggle').addEventListener('click',()=>{
+    showSteps=!showSteps;
+    const el=document.getElementById('steps-content');
+    const btn=document.getElementById('steps-toggle');
+    if(showSteps){el.classList.add('show');btn.textContent='▼ Hide Step-by-Step Calculation';}
+    else{el.classList.remove('show');btn.textContent='▶ Show Step-by-Step Calculation';}
+  });
+}
+
+function animate(ts){
+  time=ts/1000;
+  drawDiagram(ts);
+  drawSpectrum();
+  requestAnimationFrame(animate);
+}
+
+function init(){
+  diagCanvas=document.getElementById('diagram');
+  diagCtx=diagCanvas.getContext('2d');
+  specCanvas=document.getElementById('spectrum');
+  specCtx=specCanvas.getContext('2d');
+
+  // Set initial canvas sizes
+  const dWrap=diagCanvas.parentElement;
+  const targetH=Math.max(360,Math.min(440,window.innerHeight*0.45));
+  dWrap.style.height=targetH+'px';
+
+  setupControls();
+  updateResults();
+  requestAnimationFrame(animate);
+}
+
+if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);
+else init();
+
+})();
+</script>
+</body>
+</html>

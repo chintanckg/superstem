@@ -1,0 +1,540 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Carrier Populations in a Semiconductor</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+html, body {
+  background: #0a0e17;
+  color: #e2e8f0;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+  width: 100%; height: 100%;
+  overflow: hidden;
+}
+.root {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 10px 14px;
+}
+.header {
+  text-align: center;
+  padding: 6px 0 8px;
+  flex-shrink: 0;
+}
+.header h1 {
+  font-size: 17px;
+  font-weight: 600;
+  color: #e2e8f0;
+  letter-spacing: 0.01em;
+}
+.header p {
+  font-size: 11px;
+  color: #64748b;
+  margin-top: 2px;
+}
+.main {
+  display: flex;
+  gap: 10px;
+  flex: 1;
+  min-height: 0;
+}
+.canvas-wrap {
+  flex: 1;
+  background: rgba(15, 23, 42, 0.5);
+  border: 1px solid rgba(148,163,184,0.08);
+  border-radius: 8px;
+  position: relative;
+  min-height: 0;
+}
+.canvas-wrap canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.sidebar {
+  width: 240px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  overflow-y: auto;
+}
+.panel {
+  background: rgba(15,23,42,0.85);
+  border: 1px solid rgba(148,163,184,0.08);
+  border-radius: 7px;
+  padding: 10px 11px;
+}
+.panel-title {
+  font-size: 10px;
+  font-weight: 600;
+  color: #64748b;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  margin-bottom: 8px;
+}
+.sg { margin-bottom: 9px; }
+.sg:last-child { margin-bottom: 0; }
+.sl {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  margin-bottom: 3px;
+}
+.sl span { font-size: 11.5px; color: #cbd5e1; }
+.sv { font-size: 11.5px; color: #34d399; font-weight: 600; font-variant-numeric: tabular-nums; }
+input[type="range"] {
+  -webkit-appearance: none;
+  width: 100%; height: 4px;
+  background: rgba(148,163,184,0.15);
+  border-radius: 2px;
+  outline: none;
+  cursor: pointer;
+}
+input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 13px; height: 13px;
+  background: #34d399;
+  border-radius: 50%;
+  border: 2px solid #0a0e17;
+}
+input[type="range"]::-moz-range-thumb {
+  width: 13px; height: 13px;
+  background: #34d399;
+  border-radius: 50%;
+  border: 2px solid #0a0e17;
+}
+.ro {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 4px 0;
+  border-bottom: 1px solid rgba(148,163,184,0.06);
+}
+.ro:last-child { border-bottom: none; }
+.ro-l { font-size: 11px; color: #94a3b8; }
+.ro-v { font-size: 11.5px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.tg {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  user-select: none;
+}
+.tog {
+  position: relative;
+  width: 34px; height: 18px;
+  background: rgba(148,163,184,0.18);
+  border-radius: 9px;
+  transition: background 0.2s;
+  flex-shrink: 0;
+}
+.tog.on { background: rgba(212,168,83,0.4); }
+.tog::after {
+  content: '';
+  position: absolute;
+  top: 2px; left: 2px;
+  width: 14px; height: 14px;
+  background: #64748b;
+  border-radius: 50%;
+  transition: all 0.2s;
+}
+.tog.on::after { left: 18px; background: #d4a853; }
+.tg-l { font-size: 11px; color: #94a3b8; }
+.err-box {
+  margin-top: 6px;
+  padding: 5px 7px;
+  background: rgba(212,168,83,0.07);
+  border: 1px solid rgba(212,168,83,0.15);
+  border-radius: 4px;
+  font-size: 10px;
+  color: #d4a853;
+  line-height: 1.5;
+  display: none;
+}
+.err-box.vis { display: block; }
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+}
+.li {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 9.5px;
+  color: #94a3b8;
+}
+.ld {
+  width: 7px; height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+</style>
+</head>
+<body>
+<div class="root">
+  <div class="header">
+    <h1>Carrier Populations in a Semiconductor</h1>
+    <p>Fermi-Dirac occupation, band structure, and the E<sub>F</sub> vs μ(T) distinction</p>
+  </div>
+  <div class="main">
+    <div class="canvas-wrap"><canvas id="cv"></canvas></div>
+    <div class="sidebar">
+      <div class="panel">
+        <div class="panel-title">Parameters</div>
+        <div class="sg">
+          <div class="sl"><span>Temperature</span><span class="sv" id="vT">300 K</span></div>
+          <input type="range" id="sT" min="4" max="1500" value="300" step="1">
+        </div>
+        <div class="sg">
+          <div class="sl"><span>μ shift (doping)</span><span class="sv" id="vM">0.00 eV</span></div>
+          <input type="range" id="sM" min="-600" max="600" value="0" step="2">
+        </div>
+        <div class="sg">
+          <div class="sl"><span>Band gap E<sub>g</sub></span><span class="sv" id="vG">1.12 eV</span></div>
+          <input type="range" id="sG" min="20" max="360" value="112" step="1">
+        </div>
+      </div>
+      <div class="panel">
+        <div class="panel-title">E<sub>F</sub> vs μ(T) Error</div>
+        <div class="tg" id="togBtn">
+          <div class="tog" id="togInd"></div>
+          <span class="tg-l">Show fixed E<sub>F</sub> comparison</span>
+        </div>
+        <div class="err-box" id="errBox">
+          <b>Dashed</b> = fixed E<sub>F</sub> (T→0)<br>
+          <b>Solid</b> = correct μ(T)<br>
+          Δ = <span id="errD">0.000</span> eV
+        </div>
+      </div>
+      <div class="panel">
+        <div class="panel-title">Carrier Concentrations</div>
+        <div class="ro"><span class="ro-l">Electrons n</span><span class="ro-v" id="rN" style="color:#60a5fa">—</span></div>
+        <div class="ro"><span class="ro-l">Holes p</span><span class="ro-v" id="rP" style="color:#f472b6">—</span></div>
+        <div class="ro"><span class="ro-l">n·p / n<sub>i</sub>²</span><span class="ro-v" id="rNP" style="color:#d4a853">—</span></div>
+        <div class="ro"><span class="ro-l">Doping type</span><span class="ro-v" id="rTy" style="color:#34d399">—</span></div>
+        <div class="ro"><span class="ro-l">μ(T)</span><span class="ro-v" id="rMu" style="color:#d4a853">—</span></div>
+      </div>
+      <div class="panel">
+        <div class="panel-title">Legend</div>
+        <div class="legend">
+          <div class="li"><div class="ld" style="background:#60a5fa"></div>f(E) electrons</div>
+          <div class="li"><div class="ld" style="background:#f472b6"></div>1−f(E) holes</div>
+          <div class="li"><div class="ld" style="background:rgba(96,165,250,0.35)"></div>n(E) population</div>
+          <div class="li"><div class="ld" style="background:rgba(244,114,182,0.35)"></div>p(E) population</div>
+          <div class="li"><div class="ld" style="background:#d4a853"></div>μ(T) level</div>
+          <div class="li"><div class="ld" style="border:1.5px solid #475569;background:none"></div>DOS g(E)</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+<script>
+(function(){
+const cv=document.getElementById('cv'), cx=cv.getContext('2d');
+const sT=document.getElementById('sT'),sM=document.getElementById('sM'),sG=document.getElementById('sG');
+const vT=document.getElementById('vT'),vM=document.getElementById('vM'),vG=document.getElementById('vG');
+const rN=document.getElementById('rN'),rP=document.getElementById('rP'),rNP=document.getElementById('rNP');
+const rTy=document.getElementById('rTy'),rMu=document.getElementById('rMu');
+const togBtn=document.getElementById('togBtn'),togInd=document.getElementById('togInd');
+const errBox=document.getElementById('errBox'),errD=document.getElementById('errD');
+
+let showErr=false;
+togBtn.onclick=()=>{showErr=!showErr;togInd.classList.toggle('on',showErr);errBox.classList.toggle('vis',showErr);};
+
+const kB=8.617e-5;
+const mRatio=1.49; // mh*/me* for Si
+let aT=300,aM=0,aG=1.12;
+let time=0;
+
+// Particles
+let elecs=[],holes=[];
+function mkP(band,Ev,Ec,area){
+  const isE=band==='e';
+  const eBase=isE?Ec:Ev;
+  const eSpread=isE?0.4:-0.4;
+  return {
+    x:area.x+10+Math.random()*(area.w-20),
+    e:eBase+(isE?1:-1)*(0.01+Math.random()*Math.abs(eSpread)),
+    vx:(Math.random()-0.5)*0.8,
+    ve:(Math.random()-0.5)*0.3,
+    r:1.5+Math.random()*1.2,
+    a:0, phase:Math.random()*Math.PI*2
+  };
+}
+
+function fd(E,mu,T){if(T<0.5)T=0.5;const x=(E-mu)/(kB*T);if(x>500)return 0;if(x<-500)return 1;return 1/(1+Math.exp(x));}
+function dosC(E,Ec){return E>Ec?Math.sqrt(E-Ec):0;}
+function dosV(E,Ev){return E<Ev?Math.sqrt(Ev-E):0;}
+function muT(T,Eg,shift){return Eg/2+0.75*kB*T*Math.log(mRatio)+shift;}
+function efFixed(Eg,shift){return Eg/2+shift;}
+
+function integrate(Ev,Ec,mu,T){
+  let n=0,p=0;const s=400,r=0.8;
+  const dc=r/s;
+  for(let i=0;i<s;i++){const E=Ec+(i+0.5)*dc;n+=dosC(E,Ec)*fd(E,mu,T)*dc;}
+  for(let i=0;i<s;i++){const E=Ev-(i+0.5)*dc;p+=dosV(E,Ev)*(1-fd(E,mu,T))*dc;}
+  return{n,p};
+}
+
+function resize(){
+  const wr=cv.parentElement.getBoundingClientRect();
+  const dpr=window.devicePixelRatio||1;
+  cv.width=wr.width*dpr;cv.height=wr.height*dpr;
+  cv.style.width=wr.width+'px';cv.style.height=wr.height+'px';
+  cx.setTransform(dpr,0,0,dpr,0,0);
+}
+window.addEventListener('resize',resize);
+
+function fmt(v){if(v<1e-12)return'≈ 0';if(v<0.0001)return v.toExponential(2);return v.toFixed(5);}
+
+function draw(){
+  time+=0.016;
+  const tT=+sT.value,tM=+sM.value/1000,tG=+sG.value/100;
+  aT+=(tT-aT)*0.1;aM+=(tM-aM)*0.1;aG+=(tG-aG)*0.1;
+  vT.textContent=Math.round(tT)+' K';
+  vM.textContent=(tM>=0?'+':'')+tM.toFixed(2)+' eV';
+  vG.textContent=tG.toFixed(2)+' eV';
+
+  const T=aT,Eg=aG,shift=aM;
+  const Ev=0,Ec=Eg;
+  const mu=muT(T,Eg,shift),ef=efFixed(Eg,shift);
+  const Emin=-0.85,Emax=Eg+0.85;
+
+  const W=cv.width/(window.devicePixelRatio||1);
+  const H=cv.height/(window.devicePixelRatio||1);
+
+  cx.fillStyle='#0a0e17';cx.fillRect(0,0,W,H);
+
+  const mg={t:22,b:32,l:44,r:14};
+  const pA={x:mg.l,y:mg.t,w:W-mg.l-mg.r,h:H-mg.t-mg.b};
+  const gap1=12,gap2=12;
+  const colW=(pA.w-gap1-gap2)/3;
+  const dosA={x:pA.x,y:pA.y,w:colW,h:pA.h};
+  const bndA={x:pA.x+colW+gap1,y:pA.y,w:colW,h:pA.h};
+  const fdA={x:pA.x+2*colW+gap1+gap2,y:pA.y,w:colW,h:pA.h};
+
+  function eY(E){return pA.y+pA.h*(1-(E-Emin)/(Emax-Emin));}
+
+  // Grid
+  cx.strokeStyle='rgba(148,163,184,0.05)';cx.lineWidth=1;
+  const step=0.2;
+  for(let E=Math.ceil(Emin/step)*step;E<=Emax;E+=step){
+    const y=eY(E);cx.beginPath();cx.moveTo(mg.l,y);cx.lineTo(W-mg.r,y);cx.stroke();
+  }
+  // Energy axis
+  cx.fillStyle='#64748b';cx.font='9px system-ui,sans-serif';cx.textAlign='right';
+  for(let E=Math.ceil(Emin/0.5)*0.5;E<=Emax;E+=0.5){
+    cx.fillText(E.toFixed(1),mg.l-5,eY(E)+3);
+  }
+  cx.save();cx.translate(11,pA.y+pA.h/2);cx.rotate(-Math.PI/2);
+  cx.fillStyle='#64748b';cx.font='10px system-ui,sans-serif';cx.textAlign='center';
+  cx.fillText('Energy (eV)',0,0);cx.restore();
+
+  const yCt=eY(Emax),yCb=eY(Ec),yVt=eY(Ev),yVb=eY(Emin);
+
+  // Band fills in band diagram area
+  let gr=cx.createLinearGradient(0,yCt,0,yCb);
+  gr.addColorStop(0,'rgba(96,165,250,0.03)');gr.addColorStop(1,'rgba(96,165,250,0.08)');
+  cx.fillStyle=gr;cx.fillRect(bndA.x,yCt,bndA.w,yCb-yCt);
+  gr=cx.createLinearGradient(0,yVt,0,yVb);
+  gr.addColorStop(0,'rgba(244,114,182,0.08)');gr.addColorStop(1,'rgba(244,114,182,0.03)');
+  cx.fillStyle=gr;cx.fillRect(bndA.x,yVt,bndA.w,yVb-yVt);
+  cx.fillStyle='rgba(148,163,184,0.015)';cx.fillRect(bndA.x,yCb,bndA.w,yVt-yCb);
+
+  // Band edges
+  cx.lineWidth=2;
+  cx.strokeStyle='#60a5fa';cx.beginPath();cx.moveTo(bndA.x,yCb);cx.lineTo(bndA.x+bndA.w,yCb);cx.stroke();
+  cx.strokeStyle='#f472b6';cx.beginPath();cx.moveTo(bndA.x,yVt);cx.lineTo(bndA.x+bndA.w,yVt);cx.stroke();
+
+  // Band labels
+  cx.font='9px system-ui,sans-serif';cx.textAlign='center';
+  cx.fillStyle='rgba(96,165,250,0.7)';cx.fillText('CB',bndA.x+bndA.w/2,yCb-6);
+  cx.fillStyle='rgba(244,114,182,0.7)';cx.fillText('VB',bndA.x+bndA.w/2,yVt+13);
+  if(yVt-yCb>28){
+    cx.fillStyle='rgba(148,163,184,0.4)';cx.font='9px system-ui,sans-serif';
+    cx.fillText('Eg='+Eg.toFixed(2),(bndA.x+bndA.w/2),(yCb+yVt)/2+3);
+  }
+
+  // μ(T) line across all panels
+  const yMu=eY(mu);
+  cx.strokeStyle='#d4a853';cx.lineWidth=1.8;cx.setLineDash([]);
+  cx.beginPath();cx.moveTo(mg.l,yMu);cx.lineTo(W-mg.r,yMu);cx.stroke();
+  cx.fillStyle='#d4a853';cx.font='bold 9px system-ui,sans-serif';cx.textAlign='left';
+  cx.fillText('μ(T)',bndA.x+2,yMu-5);
+
+  // E_F fixed line
+  if(showErr){
+    const yEf=eY(ef);
+    cx.strokeStyle='rgba(212,168,83,0.45)';cx.lineWidth=1.3;cx.setLineDash([5,4]);
+    cx.beginPath();cx.moveTo(mg.l,yEf);cx.lineTo(W-mg.r,yEf);cx.stroke();cx.setLineDash([]);
+    cx.fillStyle='rgba(212,168,83,0.55)';cx.font='9px system-ui,sans-serif';
+    cx.fillText('EF',bndA.x+2,yEf+12);
+    if(Math.abs(yMu-yEf)>1){
+      cx.fillStyle='rgba(212,168,83,0.06)';
+      cx.fillRect(mg.l,Math.min(yMu,yEf),W-mg.l-mg.r,Math.abs(yMu-yEf));
+    }
+    errD.textContent=Math.abs(mu-ef).toFixed(4);
+  }
+
+  // ===== DOS PANEL =====
+  const maxDos=Math.sqrt(0.8);
+  const dosS=dosA.w*0.85/maxDos;
+  const NS=250;
+
+  // CB DOS outline
+  cx.beginPath();
+  for(let i=0;i<=NS;i++){const E=Ec+(i/NS)*0.8;const d=dosC(E,Ec);const x=dosA.x+d*dosS;const y=eY(E);i===0?cx.moveTo(x,y):cx.lineTo(x,y);}
+  cx.strokeStyle='rgba(96,165,250,0.4)';cx.lineWidth=1.2;cx.stroke();
+  // CB DOS filled with f*g (electron population)
+  cx.beginPath();cx.moveTo(dosA.x,yCb);
+  for(let i=0;i<=NS;i++){const E=Ec+(i/NS)*0.8;cx.lineTo(dosA.x+dosC(E,Ec)*fd(E,mu,T)*dosS,eY(E));}
+  cx.lineTo(dosA.x,eY(Ec+0.8));cx.closePath();
+  cx.fillStyle='rgba(96,165,250,0.25)';cx.fill();
+  cx.strokeStyle='rgba(96,165,250,0.7)';cx.lineWidth=1.5;cx.stroke();
+
+  // VB DOS outline
+  cx.beginPath();
+  for(let i=0;i<=NS;i++){const E=Ev-(i/NS)*0.8;const d=dosV(E,Ev);const x=dosA.x+d*dosS;const y=eY(E);i===0?cx.moveTo(x,y):cx.lineTo(x,y);}
+  cx.strokeStyle='rgba(244,114,182,0.4)';cx.lineWidth=1.2;cx.stroke();
+  // VB DOS filled with (1-f)*g (hole population)
+  cx.beginPath();cx.moveTo(dosA.x,yVt);
+  for(let i=0;i<=NS;i++){const E=Ev-(i/NS)*0.8;cx.lineTo(dosA.x+dosV(E,Ev)*(1-fd(E,mu,T))*dosS,eY(E));}
+  cx.lineTo(dosA.x,eY(Ev-0.8));cx.closePath();
+  cx.fillStyle='rgba(244,114,182,0.25)';cx.fill();
+  cx.strokeStyle='rgba(244,114,182,0.7)';cx.lineWidth=1.5;cx.stroke();
+
+  // Error comparison DOS
+  if(showErr){
+    cx.beginPath();cx.moveTo(dosA.x,yCb);
+    for(let i=0;i<=NS;i++){const E=Ec+(i/NS)*0.8;cx.lineTo(dosA.x+dosC(E,Ec)*fd(E,ef,T)*dosS,eY(E));}
+    cx.strokeStyle='rgba(212,168,83,0.45)';cx.lineWidth=1.2;cx.setLineDash([4,3]);cx.stroke();cx.setLineDash([]);
+    cx.beginPath();cx.moveTo(dosA.x,yVt);
+    for(let i=0;i<=NS;i++){const E=Ev-(i/NS)*0.8;cx.lineTo(dosA.x+dosV(E,Ev)*(1-fd(E,ef,T))*dosS,eY(E));}
+    cx.strokeStyle='rgba(212,168,83,0.45)';cx.lineWidth=1.2;cx.setLineDash([4,3]);cx.stroke();cx.setLineDash([]);
+  }
+
+  // ===== f(E) PANEL =====
+  // Axes
+  cx.strokeStyle='rgba(148,163,184,0.12)';cx.lineWidth=1;
+  cx.beginPath();cx.moveTo(fdA.x,pA.y);cx.lineTo(fdA.x,pA.y+pA.h);cx.stroke();
+  cx.beginPath();cx.moveTo(fdA.x+fdA.w,pA.y);cx.lineTo(fdA.x+fdA.w,pA.y+pA.h);cx.stroke();
+  cx.setLineDash([3,3]);
+  cx.beginPath();cx.moveTo(fdA.x+fdA.w/2,pA.y);cx.lineTo(fdA.x+fdA.w/2,pA.y+pA.h);cx.stroke();
+  cx.setLineDash([]);
+  cx.fillStyle='#64748b';cx.font='8px system-ui,sans-serif';cx.textAlign='center';
+  cx.fillText('0',fdA.x,pA.y+pA.h+12);
+  cx.fillText('½',fdA.x+fdA.w/2,pA.y+pA.h+12);
+  cx.fillText('1',fdA.x+fdA.w,pA.y+pA.h+12);
+
+  // f(E) curve
+  const fN=350;
+  cx.beginPath();
+  for(let i=0;i<=fN;i++){const E=Emin+(i/fN)*(Emax-Emin);const f=fd(E,mu,T);const x=fdA.x+f*fdA.w;const y=eY(E);i===0?cx.moveTo(x,y):cx.lineTo(x,y);}
+  cx.strokeStyle='#60a5fa';cx.lineWidth=2;cx.stroke();
+
+  // 1-f(E)
+  cx.beginPath();
+  for(let i=0;i<=fN;i++){const E=Emin+(i/fN)*(Emax-Emin);const f=1-fd(E,mu,T);const x=fdA.x+f*fdA.w;const y=eY(E);i===0?cx.moveTo(x,y):cx.lineTo(x,y);}
+  cx.strokeStyle='#f472b6';cx.lineWidth=2;cx.stroke();
+
+  // Shade electron region (CB)
+  cx.beginPath();cx.moveTo(fdA.x,yCb);
+  for(let i=0;i<=NS;i++){const E=Ec+(i/NS)*0.8;cx.lineTo(fdA.x+fd(E,mu,T)*fdA.w,eY(E));}
+  cx.lineTo(fdA.x,eY(Ec+0.8));cx.closePath();
+  cx.fillStyle='rgba(96,165,250,0.1)';cx.fill();
+
+  // Shade hole region (VB)
+  cx.beginPath();cx.moveTo(fdA.x,yVt);
+  for(let i=0;i<=NS;i++){const E=Ev-(i/NS)*0.8;cx.lineTo(fdA.x+(1-fd(E,mu,T))*fdA.w,eY(E));}
+  cx.lineTo(fdA.x,eY(Ev-0.8));cx.closePath();
+  cx.fillStyle='rgba(244,114,182,0.1)';cx.fill();
+
+  // Error f(E)
+  if(showErr){
+    cx.beginPath();
+    for(let i=0;i<=fN;i++){const E=Emin+(i/fN)*(Emax-Emin);const f=fd(E,ef,T);const x=fdA.x+f*fdA.w;const y=eY(E);i===0?cx.moveTo(x,y):cx.lineTo(x,y);}
+    cx.strokeStyle='rgba(212,168,83,0.5)';cx.lineWidth=1.5;cx.setLineDash([5,3]);cx.stroke();cx.setLineDash([]);
+  }
+
+  // ===== ANIMATED PARTICLES =====
+  const {n,p}=integrate(Ev,Ec,mu,T);
+  const maxP=120;
+  const tgtE=Math.min(Math.max(Math.round(n*60),0),maxP);
+  const tgtH=Math.min(Math.max(Math.round(p*60),0),maxP);
+  while(elecs.length<tgtE)elecs.push(mkP('e',Ev,Ec,bndA));
+  while(elecs.length>tgtE)elecs.pop();
+  while(holes.length<tgtH)holes.push(mkP('h',Ev,Ec,bndA));
+  while(holes.length>tgtH)holes.pop();
+
+  for(const e of elecs){
+    e.a=Math.min(e.a+0.04,0.85);
+    e.vx+=(Math.random()-0.5)*0.15;e.ve+=(Math.random()-0.5)*0.08;
+    e.vx*=0.96;e.ve*=0.95;
+    e.x+=e.vx;e.e+=e.ve*0.003;
+    if(e.e<Ec+0.015){e.e=Ec+0.015;e.ve=Math.abs(e.ve);}
+    if(e.e>Ec+0.7){e.e=Ec+0.7;e.ve=-Math.abs(e.ve);}
+    if(e.x<bndA.x+4){e.x=bndA.x+4;e.vx=Math.abs(e.vx);}
+    if(e.x>bndA.x+bndA.w-4){e.x=bndA.x+bndA.w-4;e.vx=-Math.abs(e.vx);}
+    const py=eY(e.e);
+    const pulse=1+0.15*Math.sin(time*4+e.phase);
+    cx.beginPath();cx.arc(e.x,py,e.r*pulse,0,Math.PI*2);
+    cx.fillStyle=`rgba(96,165,250,${e.a})`;cx.fill();
+    cx.beginPath();cx.arc(e.x,py,e.r*3,0,Math.PI*2);
+    cx.fillStyle=`rgba(96,165,250,${e.a*0.12})`;cx.fill();
+  }
+  for(const h of holes){
+    h.a=Math.min(h.a+0.04,0.85);
+    h.vx+=(Math.random()-0.5)*0.15;h.ve+=(Math.random()-0.5)*0.08;
+    h.vx*=0.96;h.ve*=0.95;
+    h.x+=h.vx;h.e+=h.ve*0.003;
+    if(h.e>Ev-0.015){h.e=Ev-0.015;h.ve=-Math.abs(h.ve);}
+    if(h.e<Ev-0.7){h.e=Ev-0.7;h.ve=Math.abs(h.ve);}
+    if(h.x<bndA.x+4){h.x=bndA.x+4;h.vx=Math.abs(h.vx);}
+    if(h.x>bndA.x+bndA.w-4){h.x=bndA.x+bndA.w-4;h.vx=-Math.abs(h.vx);}
+    const py=eY(h.e);
+    const pulse=1+0.15*Math.sin(time*3.5+h.phase);
+    cx.beginPath();cx.arc(h.x,py,h.r*pulse+0.5,0,Math.PI*2);
+    cx.strokeStyle=`rgba(244,114,182,${h.a})`;cx.lineWidth=1.4;cx.stroke();
+    cx.beginPath();cx.arc(h.x,py,h.r*3,0,Math.PI*2);
+    cx.fillStyle=`rgba(244,114,182,${h.a*0.1})`;cx.fill();
+  }
+
+  // Column headers
+  cx.fillStyle='#94a3b8';cx.font='10px system-ui,sans-serif';cx.textAlign='center';
+  cx.fillText('g(E) · f',dosA.x+dosA.w/2,pA.y-6);
+  cx.fillText('Band Diagram',bndA.x+bndA.w/2,pA.y-6);
+  cx.fillText('f(E)',fdA.x+fdA.w/2,pA.y-6);
+
+  // Separator lines
+  cx.strokeStyle='rgba(148,163,184,0.07)';cx.lineWidth=1;
+  cx.beginPath();cx.moveTo(dosA.x+dosA.w+gap1/2,pA.y);cx.lineTo(dosA.x+dosA.w+gap1/2,pA.y+pA.h);cx.stroke();
+  cx.beginPath();cx.moveTo(fdA.x-gap2/2,pA.y);cx.lineTo(fdA.x-gap2/2,pA.y+pA.h);cx.stroke();
+
+  // Update readouts
+  rN.textContent=fmt(n)+' a.u.';
+  rP.textContent=fmt(p)+' a.u.';
+  rMu.textContent=mu.toFixed(4)+' eV';
+  const {n:ni}=integrate(Ev,Ec,muT(T,Eg,0),T);
+  const {p:pi}=integrate(Ev,Ec,muT(T,Eg,0),T);
+  const niSq=ni*pi;
+  rNP.textContent=niSq>1e-20?(n*p/niSq).toFixed(4):'—';
+  if(n>p*1.05){rTy.textContent='n-type';rTy.style.color='#60a5fa';}
+  else if(p>n*1.05){rTy.textContent='p-type';rTy.style.color='#f472b6';}
+  else{rTy.textContent='Intrinsic';rTy.style.color='#34d399';}
+
+  requestAnimationFrame(draw);
+}
+
+function init(){resize();draw();}
+if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);else init();
+})();
+</script>
+</body>
+</html>

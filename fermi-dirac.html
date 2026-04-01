@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Fermi-Dirac Distribution — Interactive Simulations</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{background:#0a0e17;color:#e2e8f0;font-family:'DM Sans',system-ui,sans-serif}
+.header{padding:28px 32px 0;max-width:960px;margin:0 auto}
+h1{font-size:1.5rem;font-weight:600}
+.sub{color:#94a3b8;font-size:0.85rem;margin-top:4px}
+.tabs{display:flex;flex-wrap:wrap;gap:4px;padding:20px 32px 0;max-width:960px;margin:0 auto}
+.tab{padding:6px 14px;font-size:0.75rem;font-family:inherit;cursor:pointer;border:1px solid rgba(148,163,184,0.12);background:transparent;color:#94a3b8;transition:all 0.2s;white-space:nowrap}
+.tab.active{border-color:#34d399;color:#34d399;background:rgba(52,211,153,0.06)}
+.tab:hover:not(.active){border-color:rgba(148,163,184,0.3);color:#e2e8f0}
+.pri{font-size:0.6rem;opacity:0.5;margin-left:4px}
+.sim-container{max-width:960px;margin:0 auto;padding:12px 32px 40px}
+iframe{width:100%;height:720px;border:1px solid rgba(148,163,184,0.08);background:#0a0e17}
+.count{color:#475569;font-size:0.75rem;margin-top:12px;padding:0 32px;max-width:960px;margin-left:auto;margin-right:auto}
+</style>
+</head>
+<body>
+<div class="header">
+  <h1>Fermi-Dirac Distribution — Interactive Simulations</h1>
+  <p class="sub">9 interactive simulations for the SuperSTEM wiki article</p>
+</div>
+<div class="tabs">
+  <button class="tab active" onclick="show(0)">Fermi-Dirac Distribution vs Temperature<span class="pri">P1</span></button>
+  <button class="tab" onclick="show(1)">Thermal Excitation Near the Fermi Surface<span class="pri">P1</span></button>
+  <button class="tab" onclick="show(2)">Density of States and Occupied States<span class="pri">P1</span></button>
+  <button class="tab" onclick="show(3)">Chemical Potential vs Temperature<span class="pri">P1</span></button>
+  <button class="tab" onclick="show(4)">Electronic Heat Capacity: Quantum vs Classical<span class="pri">P2</span></button>
+  <button class="tab" onclick="show(5)">Fermi-Dirac vs Bose-Einstein vs Maxwell-Boltzmann<span class="pri">P2</span></button>
+  <button class="tab" onclick="show(6)">Electron Degeneracy Pressure in White Dwarfs<span class="pri">P3</span></button>
+  <button class="tab" onclick="show(7)">Carrier Populations in a Semiconductor<span class="pri">P2</span></button>
+  <button class="tab" onclick="show(8)">Sommerfeld Expansion Visualizer<span class="pri">P3</span></button>
+</div>
+<p class="count">9 simulations loaded</p>
+<div class="sim-container">
+  <iframe id="sim0" style="display:block" src="fermi-dirac/fd-distribution-temperature.html"></iframe>
+  <iframe id="sim1" style="display:none" src="fermi-dirac/thermal-excitation.html"></iframe>
+  <iframe id="sim2" style="display:none" src="fermi-dirac/dos-occupation.html"></iframe>
+  <iframe id="sim3" style="display:none" src="fermi-dirac/chemical-potential-shift.html"></iframe>
+  <iframe id="sim4" style="display:none" src="fermi-dirac/electronic-heat-capacity.html"></iframe>
+  <iframe id="sim5" style="display:none" src="fermi-dirac/fd-vs-be-vs-mb.html"></iframe>
+  <iframe id="sim6" style="display:none" src="fermi-dirac/degeneracy-pressure.html"></iframe>
+  <iframe id="sim7" style="display:none" src="fermi-dirac/semiconductor-carrier-population.html"></iframe>
+  <iframe id="sim8" style="display:none" src="fermi-dirac/sommerfeld-expansion-visual.html"></iframe>
+</div>
+<script>
+function show(n) {
+  document.querySelectorAll('.tab').forEach((t,i) => t.classList.toggle('active', i===n));
+  document.querySelectorAll('iframe').forEach((f,i) => f.style.display = i===n ? 'block' : 'none');
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,500 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Density of States & Occupied States</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{background:#0a0e17;color:#e2e8f0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',system-ui,sans-serif;display:flex;justify-content:center;align-items:flex-start;min-height:100vh;padding:20px 12px}
+#container{max-width:720px;width:100%}
+h1{font-size:17px;font-weight:600;margin-bottom:3px;color:#e2e8f0;letter-spacing:-0.3px}
+.subtitle{font-size:12.5px;color:#94a3b8;margin-bottom:14px;line-height:1.5}
+.subtitle em{color:#34d399;font-style:normal;font-weight:500}
+#plotCanvas{width:100%;aspect-ratio:16/9;border-radius:8px;cursor:crosshair;display:block;background:#0a0e17}
+.controls{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px;padding:14px;background:rgba(15,23,42,0.85);border:1px solid rgba(148,163,184,0.1);border-radius:8px;backdrop-filter:blur(8px)}
+.control-group{display:flex;flex-direction:column;gap:5px}
+.control-group label{font-size:10px;color:#64748b;text-transform:uppercase;letter-spacing:0.8px;font-weight:600}
+.slider-row{display:flex;align-items:center;gap:10px;flex:1;min-width:200px}
+.slider-row input[type="range"]{flex:1;-webkit-appearance:none;height:4px;background:linear-gradient(90deg,#1e293b 0%,#334155 100%);border-radius:2px;outline:none}
+.slider-row input[type="range"]::-webkit-slider-thumb{-webkit-appearance:none;width:18px;height:18px;background:radial-gradient(circle at 40% 35%,#6ee7b7,#34d399);border-radius:50%;cursor:pointer;box-shadow:0 0 8px rgba(52,211,153,0.4)}
+.slider-value{font-size:12px;color:#34d399;font-weight:600;min-width:100px;text-align:right;font-variant-numeric:tabular-nums}
+.toggles{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.toggle-btn{display:flex;align-items:center;gap:5px;padding:4px 9px;border-radius:5px;border:1px solid rgba(148,163,184,0.15);background:rgba(15,23,42,0.5);cursor:pointer;font-size:11.5px;color:#64748b;transition:all 0.25s;user-select:none}
+.toggle-btn:hover{border-color:rgba(148,163,184,0.3);background:rgba(30,41,59,0.7)}
+.toggle-btn.active{border-color:var(--c);color:var(--c);background:rgba(15,23,42,0.9);box-shadow:0 0 12px color-mix(in srgb,var(--c) 15%,transparent)}
+.toggle-btn .sw{width:10px;height:3px;border-radius:1px;opacity:0.5;transition:opacity 0.2s}
+.toggle-btn.active .sw{opacity:1}
+.toggle-btn .sw.dashed{background:repeating-linear-gradient(90deg,var(--c) 0 4px,transparent 4px 7px)!important}
+.stats-row{display:flex;gap:16px;flex-wrap:wrap;margin-top:10px;padding:8px 14px;background:rgba(15,23,42,0.5);border-radius:6px;border:1px solid rgba(148,163,184,0.06);font-size:11.5px;color:#64748b}
+.stat-item{display:flex;gap:5px;align-items:center;white-space:nowrap}
+.stat-value{color:#cbd5e1;font-weight:600;font-variant-numeric:tabular-nums}
+#tooltip{position:fixed;pointer-events:none;background:rgba(10,14,23,0.94);border:1px solid rgba(148,163,184,0.15);border-radius:6px;padding:8px 11px;font-size:11.5px;line-height:1.7;z-index:100;backdrop-filter:blur(10px);display:none;font-variant-numeric:tabular-nums;box-shadow:0 4px 20px rgba(0,0,0,0.5)}
+.tt-row{display:flex;gap:8px;align-items:center}
+.tt-dot{width:7px;height:7px;border-radius:50%;flex-shrink:0}
+.tt-label{color:#94a3b8;min-width:38px}
+.tt-val{color:#e2e8f0;font-weight:500}
+</style>
+</head>
+<body>
+<div id="container">
+<h1>Density of States &amp; Occupied States</h1>
+<p class="subtitle">The product <em>g(ε)·f(ε)</em> gives the actual number of occupied electron states at each energy, combining the free-electron density of states with the Fermi-Dirac occupation probability.</p>
+<canvas id="plotCanvas"></canvas>
+<div class="controls">
+<div class="control-group" style="flex:1;min-width:220px">
+<label>Temperature</label>
+<div class="slider-row">
+<input type="range" id="tempSlider" min="0" max="200" value="0" step="1">
+<span class="slider-value" id="tempValue">T = 0 K</span>
+</div>
+</div>
+<div class="control-group">
+<label>Curves</label>
+<div class="toggles">
+<div class="toggle-btn active" data-curve="dos" style="--c:#60a5fa"><span class="sw dashed" style="background:#60a5fa"></span>g(ε)</div>
+<div class="toggle-btn active" data-curve="fd" style="--c:#a78bfa"><span class="sw" style="background:#a78bfa"></span>f(ε)</div>
+<div class="toggle-btn active" data-curve="occupied" style="--c:#34d399"><span class="sw" style="background:#34d399"></span>g·f</div>
+<div class="toggle-btn" data-curve="excited" style="--c:#f472b6"><span class="sw" style="background:#f472b6"></span>Δn thermal</div>
+</div>
+</div>
+</div>
+<div class="stats-row">
+<div class="stat-item">N (total e⁻): <span class="stat-value" id="statN">0.6667</span></div>
+<div class="stat-item">k<sub>B</sub>T / E<sub>F</sub>: <span class="stat-value" id="statKT">0.000</span></div>
+<div class="stat-item">μ / E<sub>F</sub>: <span class="stat-value" id="statMu">1.000</span></div>
+<div class="stat-item">≈ <span class="stat-value" id="statT">0 K</span> <span style="color:#475569">(E<sub>F</sub>=7eV)</span></div>
+</div>
+</div>
+<div id="tooltip"></div>
+<script>
+(function(){
+const canvas=document.getElementById('plotCanvas');
+const ctx=canvas.getContext('2d');
+const tooltipEl=document.getElementById('tooltip');
+
+const EF=1.0,maxE=2.2,maxY_val=1.65;
+let targetKT=0,currentKT=0;
+let show={dos:true,fd:true,occupied:true,excited:false};
+let fadeAlpha={dos:1,fd:1,occupied:1,excited:0};
+let mouseX=-1,mouseY=-1,inCanvas=false;
+const M={t:38,r:22,b:50,l:58};
+let dpr,cw,ch,pw,ph;
+
+function resize(){
+const r=canvas.getBoundingClientRect();
+dpr=window.devicePixelRatio||1;
+cw=r.width;ch=r.height;
+canvas.width=cw*dpr;canvas.height=ch*dpr;
+ctx.setTransform(dpr,0,0,dpr,0,0);
+pw=cw-M.l-M.r;ph=ch-M.t-M.b;
+}
+
+function eToX(e){return M.l+(e/maxE)*pw;}
+function xToE(x){return Math.max(0,Math.min(maxE,((x-M.l)/pw)*maxE));}
+function vToY(v){return M.t+ph*(1-v/maxY_val);}
+
+function g(e){return e>0?Math.sqrt(e/EF):0;}
+function chemPot(kT){
+if(kT<1e-8)return EF;
+const r=kT/EF;
+return EF*(1-Math.PI*Math.PI/12*r*r);
+}
+function fd(e,kT,mu){
+if(kT<1e-8)return e<mu-1e-10?1:(e>mu+1e-10?0:0.5);
+const x=(e-mu)/kT;
+if(x>500)return 0;if(x<-500)return 1;
+return 1/(Math.exp(x)+1);
+}
+function occ(e,kT){
+const mu=chemPot(kT);
+return g(e)*fd(e,kT,mu);
+}
+function occT0(e){
+return e<=EF?g(e):0;
+}
+function computeN(kT){
+const steps=800,de=maxE/steps;
+const mu=chemPot(kT);
+let s=0;
+for(let i=0;i<=steps;i++){
+const e=i*de,w=(i===0||i===steps)?0.5:1;
+s+=w*g(e)*fd(e,kT,mu);
+}
+return s*de;
+}
+
+function drawGrid(){
+ctx.strokeStyle='rgba(148,163,184,0.06)';
+ctx.lineWidth=1;
+for(let e=0;e<=maxE;e+=0.5){
+const x=Math.round(eToX(e))+0.5;
+ctx.beginPath();ctx.moveTo(x,M.t);ctx.lineTo(x,M.t+ph);ctx.stroke();
+}
+for(let v=0;v<=maxY_val;v+=0.5){
+const y=Math.round(vToY(v))+0.5;
+ctx.beginPath();ctx.moveTo(M.l,y);ctx.lineTo(M.l+pw,y);ctx.stroke();
+}
+}
+
+function drawAxes(){
+ctx.strokeStyle='#334155';ctx.lineWidth=1.5;
+ctx.beginPath();ctx.moveTo(M.l,M.t+ph);ctx.lineTo(M.l+pw,M.t+ph);ctx.stroke();
+ctx.beginPath();ctx.moveTo(M.l,M.t);ctx.lineTo(M.l,M.t+ph);ctx.stroke();
+
+ctx.fillStyle='#64748b';ctx.font='11px system-ui,sans-serif';ctx.textAlign='center';
+for(let e=0;e<=2;e+=0.5){
+const x=eToX(e);
+ctx.strokeStyle='#334155';ctx.lineWidth=1;
+ctx.beginPath();ctx.moveTo(x,M.t+ph);ctx.lineTo(x,M.t+ph+4);ctx.stroke();
+if(Math.abs(e-EF)<0.01){
+ctx.fillStyle='#d4a853';ctx.font='bold 11px system-ui,sans-serif';
+ctx.fillText('E_F',x,M.t+ph+16);
+ctx.fillStyle='#64748b';ctx.font='11px system-ui,sans-serif';
+}else{
+ctx.fillText(e.toFixed(1),x,M.t+ph+16);
+}
+}
+ctx.font='11.5px system-ui,sans-serif';ctx.fillStyle='#64748b';
+ctx.fillText('Energy  ε / E_F',M.l+pw/2,M.t+ph+38);
+
+ctx.textAlign='right';
+for(let v=0;v<=maxY_val;v+=0.5){
+const y=vToY(v);
+ctx.strokeStyle='#334155';ctx.lineWidth=1;
+ctx.beginPath();ctx.moveTo(M.l-4,y);ctx.lineTo(M.l,y);ctx.stroke();
+ctx.fillText(v.toFixed(1),M.l-8,y+3.5);
+}
+ctx.save();ctx.translate(13,M.t+ph/2);ctx.rotate(-Math.PI/2);
+ctx.textAlign='center';ctx.font='11.5px system-ui,sans-serif';ctx.fillStyle='#64748b';
+ctx.fillText('Density of States (arb. units)',0,0);
+ctx.restore();
+}
+
+function drawEFLine(){
+const x=eToX(EF);
+ctx.strokeStyle='rgba(212,168,83,0.5)';ctx.lineWidth=1;
+ctx.setLineDash([5,4]);
+ctx.beginPath();ctx.moveTo(x,M.t);ctx.lineTo(x,M.t+ph);ctx.stroke();
+ctx.setLineDash([]);
+}
+
+function drawOccupiedRegion(kT,alpha){
+if(alpha<0.01)return;
+const steps=500,mu=chemPot(kT);
+ctx.save();ctx.globalAlpha=alpha;
+
+// Filled region
+ctx.beginPath();ctx.moveTo(eToX(0),vToY(0));
+for(let i=0;i<=steps;i++){
+const e=(i/steps)*maxE;
+const v=g(e)*fd(e,kT,mu);
+ctx.lineTo(eToX(e),vToY(v));
+}
+ctx.lineTo(eToX(maxE),vToY(0));ctx.closePath();
+const grad=ctx.createLinearGradient(0,vToY(maxY_val),0,vToY(0));
+grad.addColorStop(0,'rgba(52,211,153,0.32)');
+grad.addColorStop(1,'rgba(52,211,153,0.04)');
+ctx.fillStyle=grad;ctx.fill();
+
+// Stroke
+ctx.beginPath();
+for(let i=0;i<=steps;i++){
+const e=(i/steps)*maxE;
+const v=g(e)*fd(e,kT,mu);
+if(i===0)ctx.moveTo(eToX(e),vToY(v));
+else ctx.lineTo(eToX(e),vToY(v));
+}
+ctx.strokeStyle='#34d399';ctx.lineWidth=2;ctx.stroke();
+
+// N label inside region
+const N=computeN(kT);
+const lx=eToX(0.35),ly=vToY(g(0.35)*fd(0.35,kT,mu)*0.5);
+ctx.font='bold 11px system-ui,sans-serif';
+ctx.fillStyle='rgba(52,211,153,0.7)';ctx.textAlign='center';
+ctx.fillText('N = '+N.toFixed(3),eToX(0.45),vToY(0.22));
+
+ctx.restore();
+}
+
+function drawDOSCurve(alpha){
+if(alpha<0.01)return;
+const steps=400;
+ctx.save();ctx.globalAlpha=alpha;
+ctx.beginPath();
+for(let i=0;i<=steps;i++){
+const e=(i/steps)*maxE;
+const v=g(e);
+if(i===0)ctx.moveTo(eToX(e),vToY(v));
+else ctx.lineTo(eToX(e),vToY(v));
+}
+ctx.strokeStyle='#60a5fa';ctx.lineWidth=2;
+ctx.setLineDash([7,5]);
+ctx.stroke();ctx.setLineDash([]);
+ctx.restore();
+
+// Label
+ctx.save();ctx.globalAlpha=alpha;
+ctx.font='bold 11px system-ui,sans-serif';
+ctx.fillStyle='#60a5fa';ctx.textAlign='left';
+const le=1.85,lv=g(le);
+ctx.fillText('g(ε) ∝ √ε',eToX(le)-30,vToY(lv)-10);
+ctx.restore();
+}
+
+function drawExcited(kT,alpha){
+if(alpha<0.01||kT<1e-6)return;
+const steps=500,mu_val=chemPot(kT);
+ctx.save();ctx.globalAlpha=alpha*0.7;
+
+// Excess electrons (above EF)
+ctx.beginPath();ctx.moveTo(eToX(EF),vToY(0));
+for(let i=0;i<=steps;i++){
+const e=EF+(i/steps)*(maxE-EF);
+const v=g(e)*fd(e,kT,mu_val);
+ctx.lineTo(eToX(e),vToY(v));
+}
+ctx.lineTo(eToX(maxE),vToY(0));ctx.closePath();
+ctx.fillStyle='rgba(244,114,182,0.4)';ctx.fill();
+
+// Deficit electrons (below EF)
+ctx.beginPath();
+for(let i=0;i<=steps;i++){
+const e=(i/steps)*EF;
+const v=g(e)*fd(e,kT,mu_val);
+if(i===0)ctx.moveTo(eToX(e),vToY(v));
+else ctx.lineTo(eToX(e),vToY(v));
+}
+for(let i=steps;i>=0;i--){
+const e=(i/steps)*EF;
+ctx.lineTo(eToX(e),vToY(g(e)));
+}
+ctx.closePath();
+ctx.fillStyle='rgba(96,165,250,0.35)';ctx.fill();
+
+// Labels
+ctx.globalAlpha=alpha;
+ctx.font='10px system-ui,sans-serif';ctx.textAlign='left';
+if(kT>0.03){
+ctx.fillStyle='#f472b6';
+ctx.fillText('excited e⁻',eToX(EF+kT*4),vToY(g(EF+kT*4)*fd(EF+kT*4,kT,mu_val))-8);
+ctx.fillStyle='#60a5fa';
+ctx.fillText('holes',eToX(EF-kT*5),vToY((g(EF-kT*5)+g(EF-kT*5)*fd(EF-kT*5,kT,mu_val))/2));
+}
+
+ctx.restore();
+}
+
+function drawFDInset(kT,alpha){
+if(alpha<0.01)return;
+const ix=M.l+pw-162,iy=M.t+8,iw=154,ih=90;
+const im={l:28,r:8,t:16,b:20};
+const ipw=iw-im.l-im.r,iph=ih-im.t-im.b;
+
+ctx.save();ctx.globalAlpha=alpha;
+
+// Background
+ctx.fillStyle='rgba(10,14,23,0.92)';
+ctx.strokeStyle='rgba(148,163,184,0.12)';
+ctx.lineWidth=1;
+ctx.beginPath();
+const rr=6;
+ctx.moveTo(ix+rr,iy);ctx.lineTo(ix+iw-rr,iy);ctx.quadraticCurveTo(ix+iw,iy,ix+iw,iy+rr);
+ctx.lineTo(ix+iw,iy+ih-rr);ctx.quadraticCurveTo(ix+iw,iy+ih,ix+iw-rr,iy+ih);
+ctx.lineTo(ix+rr,iy+ih);ctx.quadraticCurveTo(ix,iy+ih,ix,iy+ih-rr);
+ctx.lineTo(ix,iy+rr);ctx.quadraticCurveTo(ix,iy,ix+rr,iy);
+ctx.closePath();ctx.fill();ctx.stroke();
+
+// Title
+ctx.font='bold 9px system-ui,sans-serif';ctx.fillStyle='#a78bfa';ctx.textAlign='left';
+ctx.fillText('f(ε) Fermi-Dirac',ix+im.l,iy+11);
+
+// Inset axes
+const ox=ix+im.l,oy=iy+im.t;
+ctx.strokeStyle='rgba(148,163,184,0.2)';ctx.lineWidth=0.8;
+ctx.beginPath();ctx.moveTo(ox,oy);ctx.lineTo(ox,oy+iph);ctx.lineTo(ox+ipw,oy+iph);ctx.stroke();
+
+// Ticks
+ctx.font='8px system-ui,sans-serif';ctx.fillStyle='#64748b';
+ctx.textAlign='right';
+ctx.fillText('1',ox-3,oy+4);
+ctx.fillText('0',ox-3,oy+iph+3);
+ctx.textAlign='center';
+ctx.fillText('0',ox,oy+iph+10);
+
+// EF tick
+const efx=ox+(EF/maxE)*ipw;
+ctx.fillStyle='#d4a853';ctx.font='bold 8px system-ui,sans-serif';
+ctx.fillText('E_F',efx,oy+iph+10);
+ctx.strokeStyle='rgba(212,168,83,0.3)';ctx.lineWidth=0.5;
+ctx.setLineDash([2,2]);
+ctx.beginPath();ctx.moveTo(efx,oy);ctx.lineTo(efx,oy+iph);ctx.stroke();
+ctx.setLineDash([]);
+
+// f=0.5 line
+const hy=oy+iph*0.5;
+ctx.strokeStyle='rgba(148,163,184,0.1)';
+ctx.beginPath();ctx.moveTo(ox,hy);ctx.lineTo(ox+ipw,hy);ctx.stroke();
+ctx.fillStyle='#475569';ctx.textAlign='right';ctx.font='8px system-ui,sans-serif';
+ctx.fillText('½',ox-3,hy+3);
+
+// Draw f(ε) curve
+const mu_val=chemPot(kT);
+const steps=200;
+ctx.beginPath();
+for(let i=0;i<=steps;i++){
+const e=(i/steps)*maxE;
+const f=fd(e,kT,mu_val);
+const px=ox+(e/maxE)*ipw;
+const py=oy+iph*(1-f);
+if(i===0)ctx.moveTo(px,py);else ctx.lineTo(px,py);
+}
+ctx.strokeStyle='#a78bfa';ctx.lineWidth=1.8;ctx.stroke();
+
+// T label
+if(kT>1e-6){
+ctx.font='8px system-ui,sans-serif';ctx.fillStyle='#94a3b8';ctx.textAlign='left';
+ctx.fillText('kT/E_F='+kT.toFixed(3),ox+2,oy+iph-3);
+}
+
+ctx.restore();
+}
+
+function drawHover(kT){
+if(!inCanvas)return;
+const e=xToE(mouseX);
+if(e<0||e>maxE||mouseY<M.t||mouseY>M.t+ph){
+tooltipEl.style.display='none';return;
+}
+const mu_val=chemPot(kT);
+const gv=g(e);
+const fv=fd(e,kT,mu_val);
+const nv=gv*fv;
+
+// Vertical line
+const x=eToX(e);
+ctx.strokeStyle='rgba(226,232,240,0.2)';ctx.lineWidth=1;
+ctx.setLineDash([3,3]);
+ctx.beginPath();ctx.moveTo(x,M.t);ctx.lineTo(x,M.t+ph);ctx.stroke();
+ctx.setLineDash([]);
+
+// Dots on curves
+function drawDot(y,color,a){
+if(a<0.01)return;
+ctx.save();ctx.globalAlpha=a;
+ctx.beginPath();ctx.arc(x,y,4,0,Math.PI*2);
+ctx.fillStyle=color;ctx.fill();
+ctx.strokeStyle='rgba(0,0,0,0.5)';ctx.lineWidth=1;ctx.stroke();
+ctx.restore();
+}
+if(show.dos)drawDot(vToY(gv),'#60a5fa',fadeAlpha.dos);
+if(show.occupied)drawDot(vToY(nv),'#34d399',fadeAlpha.occupied);
+
+// Tooltip
+const rect=canvas.getBoundingClientRect();
+let tx=rect.left+mouseX+15;
+let ty=rect.top+mouseY-10;
+if(tx+180>window.innerWidth)tx=rect.left+mouseX-185;
+if(ty+100>window.innerHeight)ty=window.innerHeight-105;
+
+tooltipEl.innerHTML=
+'<div style="color:#94a3b8;margin-bottom:3px;font-weight:600">ε / E<sub>F</sub> = '+e.toFixed(3)+'</div>'+
+'<div class="tt-row"><span class="tt-dot" style="background:#60a5fa"></span><span class="tt-label">g(ε)</span><span class="tt-val">'+gv.toFixed(4)+'</span></div>'+
+'<div class="tt-row"><span class="tt-dot" style="background:#a78bfa"></span><span class="tt-label">f(ε)</span><span class="tt-val">'+fv.toFixed(4)+'</span></div>'+
+'<div class="tt-row"><span class="tt-dot" style="background:#34d399"></span><span class="tt-label">g·f</span><span class="tt-val" style="color:#34d399">'+nv.toFixed(4)+'</span></div>';
+tooltipEl.style.display='block';
+tooltipEl.style.left=tx+'px';tooltipEl.style.top=ty+'px';
+}
+
+let lastTime=0;
+function draw(time){
+if(!lastTime)lastTime=time;
+const dt=Math.min((time-lastTime)/1000,0.05);
+lastTime=time;
+
+// Smooth temperature
+currentKT+=(targetKT-currentKT)*Math.min(1,6*dt);
+if(Math.abs(currentKT-targetKT)<1e-7)currentKT=targetKT;
+const kT=currentKT;
+
+// Smooth fade
+for(const k in show){
+const target=show[k]?1:0;
+fadeAlpha[k]+=(target-fadeAlpha[k])*Math.min(1,10*dt);
+}
+
+// Clear
+ctx.fillStyle='#0a0e17';ctx.fillRect(0,0,cw,ch);
+
+// Clip to plot area
+ctx.save();
+ctx.beginPath();ctx.rect(M.l-1,M.t-1,pw+2,ph+2);ctx.clip();
+
+drawGrid();
+drawEFLine();
+if(fadeAlpha.excited>0.01&&kT>1e-6)drawExcited(kT,fadeAlpha.excited);
+if(fadeAlpha.occupied>0.01)drawOccupiedRegion(kT,fadeAlpha.occupied);
+if(fadeAlpha.dos>0.01)drawDOSCurve(fadeAlpha.dos);
+if(inCanvas)drawHover(kT);
+
+ctx.restore();
+
+drawAxes();
+if(fadeAlpha.fd>0.01)drawFDInset(kT,fadeAlpha.fd);
+
+// Update stats
+const N=computeN(kT);
+document.getElementById('statN').textContent=N.toFixed(4);
+document.getElementById('statKT').textContent=kT.toFixed(4);
+document.getElementById('statMu').textContent=chemPot(kT).toFixed(4);
+const TK=Math.round(kT*81200);
+document.getElementById('statT').textContent=TK.toLocaleString()+' K';
+
+requestAnimationFrame(draw);
+}
+
+// Events
+resize();
+window.addEventListener('resize',resize);
+
+document.getElementById('tempSlider').addEventListener('input',function(){
+targetKT=this.value/1000;
+const TK=Math.round(targetKT*81200);
+if(targetKT<1e-6){
+document.getElementById('tempValue').textContent='T = 0 K';
+}else{
+document.getElementById('tempValue').textContent='kT/E_F = '+targetKT.toFixed(3);
+}
+});
+
+document.querySelectorAll('.toggle-btn').forEach(btn=>{
+btn.addEventListener('click',function(){
+const c=this.dataset.curve;
+show[c]=!show[c];
+this.classList.toggle('active');
+});
+});
+
+canvas.addEventListener('mousemove',function(e){
+const r=canvas.getBoundingClientRect();
+mouseX=e.clientX-r.left;mouseY=e.clientY-r.top;
+inCanvas=true;
+});
+canvas.addEventListener('mouseleave',function(){
+inCanvas=false;tooltipEl.style.display='none';
+});
+canvas.addEventListener('touchmove',function(e){
+e.preventDefault();
+const t=e.touches[0],r=canvas.getBoundingClientRect();
+mouseX=t.clientX-r.left;mouseY=t.clientY-r.top;
+inCanvas=true;
+},{passive:false});
+canvas.addEventListener('touchend',function(){
+inCanvas=false;tooltipEl.style.display='none';
+});
+
+requestAnimationFrame(draw);
+})();
+</script>
+</body>
+</html>

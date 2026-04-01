@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Energy Levels as Building Floors</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{background:#0a0e17;color:#e2e8f0;font-family:system-ui,-apple-system,sans-serif;display:flex;justify-content:center;align-items:center;min-height:100vh;overflow:hidden}
+#wrapper{width:720px;max-width:100vw}
+canvas{display:block;width:720px;height:450px;cursor:default;border-radius:8px 8px 0 0}
+.panel{background:rgba(15,23,42,0.95);backdrop-filter:blur(12px);padding:10px 16px;border-top:1px solid rgba(52,211,153,0.12);display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.panel:last-child{border-radius:0 0 8px 8px;padding-bottom:12px}
+.grp{display:flex;align-items:center;gap:6px}
+.grp label{color:#94a3b8;font-size:11px;font-weight:500;white-space:nowrap;letter-spacing:0.02em}
+input[type=range]{-webkit-appearance:none;width:110px;height:4px;background:#1e293b;border-radius:2px;outline:none}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:14px;height:14px;background:#34d399;border-radius:50%;cursor:pointer;box-shadow:0 0 6px rgba(52,211,153,0.4)}
+.stat{background:rgba(52,211,153,0.07);border:1px solid rgba(52,211,153,0.18);border-radius:5px;padding:5px 12px;font-size:11px;color:#34d399;flex:1;text-align:center;min-width:160px}
+.badge{background:rgba(30,41,59,0.8);border-radius:4px;padding:4px 10px;font-size:11px;color:#64748b}
+.hint{font-size:10px;color:#475569;text-align:center;width:100%;margin-top:2px}
+</style>
+</head>
+<body>
+<div id="wrapper">
+<canvas id="c" width="1440" height="900"></canvas>
+<div class="panel">
+<div class="grp"><label>Classical</label><input type="range" id="morph" min="0" max="100" value="100"><label>Quantum</label></div>
+<div class="stat" id="info">⚡ Drag the electron between floors</div>
+<div class="badge" id="cnt">Transitions: 0</div>
+</div>
+<div class="panel"><div class="hint">Click & drag the green electron on the quantum side to trigger transitions · Use slider to morph between classical and quantum views</div></div>
+</div>
+<script>
+const c=document.getElementById('c'),ctx=c.getContext('2d'),W=c.width,H=c.height;
+const infoEl=document.getElementById('info'),cntEl=document.getElementById('cnt'),morphEl=document.getElementById('morph');
+
+const LEVELS=[1,2,3,4,5].map(n=>({n,E:-13.6/(n*n)}));
+const Emin=LEVELS[0].E,Emax=LEVELS[4].E,Erange=Emax-Emin;
+const YT=110,YB=H-70,YR=YB-YT;
+const eToY=e=>YB-((e-Emin)/Erange)*YR;
+const yToE=y=>Emin+((YB-y)/YR)*Erange;
+const floorY=LEVELS.map(l=>eToY(l.E));
+
+const MID=W/2;
+const CL={x1:80,x2:MID-50,get cx(){return(this.x1+this.x2)/2}};
+const QT={x1:MID+50,x2:W-60,get cx(){return(this.x1+this.x2)/2}};
+const BR=22;
+
+let curLevel=0,elY=floorY[0],tgtY=elY,velY=0;
+let drag=false,rawDragY=elY,morph=1;
+let clBallY=elY;
+let photons=[],sparks=[],numTrans=0,t=0;
+let lastTransition=null;
+
+function nearest(y){let b=0,bd=1e9;floorY.forEach((fy,i)=>{const d=Math.abs(y-fy);if(d<bd){bd=d;b=i}});return b}
+
+class Photon{
+constructor(x,y,dE,emitted,fromY,toY){
+this.x=x;this.y=y;this.startX=x;this.dE=dE;this.emitted=emitted;
+this.age=0;this.wl=1240/dE;
+this.dir=emitted?-1:1;
+this.fromY=fromY;this.toY=toY;
+if(this.wl<380)this.col='#a78bfa';
+else if(this.wl<450)this.col='#818cf8';
+else if(this.wl<500)this.col='#60a5fa';
+else if(this.wl<570)this.col='#34d399';
+else if(this.wl<600)this.col='#fbbf24';
+else if(this.wl<650)this.col='#fb923c';
+else if(this.wl<750)this.col='#f87171';
+else this.col='#ef4444';
+}
+update(){this.age++;this.x+=this.dir*5}
+draw(){
+const a=Math.max(0,1-this.age/80);
+ctx.save();ctx.globalAlpha=a;
+ctx.strokeStyle=this.col;ctx.lineWidth=3;
+ctx.beginPath();
+for(let i=0;i<35;i++){
+const px=this.x-i*this.dir*2.5;
+const py=this.y+Math.sin(i*0.5+this.age*0.18)*10*(1-i/35);
+i===0?ctx.moveTo(px,py):ctx.lineTo(px,py)}
+ctx.stroke();
+const g=ctx.createRadialGradient(this.x,this.y,0,this.x,this.y,16);
+g.addColorStop(0,this.col);g.addColorStop(1,'transparent');
+ctx.fillStyle=g;ctx.globalAlpha=a*0.7;
+ctx.fillRect(this.x-16,this.y-16,32,32);
+ctx.restore()}
+dead(){return this.age>80}
+}
+
+class Spark{
+constructor(x,y,col){
+this.x=x;this.y=y;this.col=col;
+this.vx=(Math.random()-0.5)*6;this.vy=(Math.random()-0.5)*6;
+this.life=40+Math.random()*30;this.age=0;this.r=2+Math.random()*3}
+update(){this.age++;this.x+=this.vx;this.y+=this.vy;this.vx*=0.95;this.vy*=0.95}
+draw(){const a=1-this.age/this.life;ctx.globalAlpha=a;ctx.fillStyle=this.col;ctx.beginPath();ctx.arc(this.x,this.y,this.r*(1-this.age/this.life),0,Math.PI*2);ctx.fill();ctx.globalAlpha=1}
+dead(){return this.age>=this.life}
+}
+
+function doTransition(newIdx){
+if(newIdx===curLevel)return;
+const oldE=LEVELS[curLevel].E,newE=LEVELS[newIdx].E;
+const dE=Math.abs(newE-oldE);
+const emitted=newE<oldE;
+const midY=(floorY[curLevel]+floorY[newIdx])/2;
+photons.push(new Photon(QT.cx,midY,dE,emitted,floorY[curLevel],floorY[newIdx]));
+for(let i=0;i<15;i++)sparks.push(new Spark(QT.cx,floorY[newIdx],emitted?'#34d399':'#60a5fa'));
+const wl=(1240/dE).toFixed(1);
+const act=emitted?'Emitted ↓':'Absorbed ↑';
+const lo=Math.min(LEVELS[curLevel].n,LEVELS[newIdx].n);
+const series=lo===1?' (Lyman)':lo===2?' (Balmer)':lo===3?' (Paschen)':'';
+infoEl.innerHTML=`${act} | n=${LEVELS[curLevel].n} → n=${LEVELS[newIdx].n} | ΔE = ${dE.toFixed(2)} eV | λ = ${wl} nm${series}`;
+lastTransition={from:curLevel,to:newIdx,time:t};
+curLevel=newIdx;tgtY=floorY[newIdx];
+numTrans++;cntEl.textContent='Transitions: '+numTrans}
+
+const getRect=()=>c.getBoundingClientRect();
+const sx=e=>(e.clientX-getRect().left)/getRect().width*W;
+const sy=e=>(e.clientY-getRect().top)/getRect().height*H;
+function onBall(mx,my){const dx=mx-QT.cx,dy=my-elY;return dx*dx+dy*dy<(BR+25)*(BR+25)}
+
+c.addEventListener('mousedown',e=>{const mx=sx(e),my=sy(e);if(onBall(mx,my)){drag=true;rawDragY=my;c.style.cursor='grabbing'}});
+c.addEventListener('mousemove',e=>{const mx=sx(e),my=sy(e);if(drag){rawDragY=Math.max(YT-20,Math.min(YB+20,my))}else{c.style.cursor=onBall(mx,my)?'grab':'default'}});
+window.addEventListener('mouseup',()=>{if(drag){drag=false;c.style.cursor='default';const si=nearest(rawDragY);if(morph>0.3){doTransition(si)}else{tgtY=rawDragY;clBallY=rawDragY}}});
+c.addEventListener('touchstart',e=>{e.preventDefault();const tt=e.touches[0];const mx=(tt.clientX-getRect().left)/getRect().width*W;const my=(tt.clientY-getRect().top)/getRect().height*H;if(onBall(mx,my)){drag=true;rawDragY=my}},{passive:false});
+c.addEventListener('touchmove',e=>{e.preventDefault();if(drag){const tt=e.touches[0];rawDragY=Math.max(YT-20,Math.min(YB+20,(tt.clientY-getRect().top)/getRect().height*H))}},{passive:false});
+c.addEventListener('touchend',()=>{if(drag){drag=false;const si=nearest(rawDragY);if(morph>0.3)doTransition(si);else{tgtY=rawDragY}}});
+
+function drawBall(x,y,color,alpha,label){
+ctx.save();ctx.globalAlpha=alpha;
+const g=ctx.createRadialGradient(x,y,0,x,y,BR*3);
+g.addColorStop(0,color+'50');g.addColorStop(1,'transparent');
+ctx.fillStyle=g;ctx.beginPath();ctx.arc(x,y,BR*3,0,Math.PI*2);ctx.fill();
+const pulse=1+Math.sin(t*0.06)*0.08;
+ctx.beginPath();ctx.arc(x,y,BR*pulse,0,Math.PI*2);
+ctx.fillStyle=color;ctx.fill();
+const ig=ctx.createRadialGradient(x-4,y-4,0,x,y,BR);
+ig.addColorStop(0,'rgba(255,255,255,0.35)');ig.addColorStop(1,'transparent');
+ctx.fillStyle=ig;ctx.beginPath();ctx.arc(x,y,BR*pulse,0,Math.PI*2);ctx.fill();
+ctx.fillStyle='#0a0e17';ctx.font='bold 16px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';
+ctx.fillText(label||'e⁻',x,y+1);
+ctx.restore()}
+
+function drawClassicalSide(){
+const rx1=CL.cx-70,rx2=CL.cx+70;
+const grad=ctx.createLinearGradient(0,YB,0,YT);
+grad.addColorStop(0,'rgba(30,58,138,0.35)');
+grad.addColorStop(0.4,'rgba(52,100,180,0.2)');
+grad.addColorStop(0.7,'rgba(52,211,153,0.15)');
+grad.addColorStop(1,'rgba(168,85,247,0.2)');
+ctx.fillStyle=grad;
+ctx.beginPath();
+ctx.roundRect(rx1,YT,rx2-rx1,YB-YT,6);
+ctx.fill();
+ctx.strokeStyle='rgba(148,163,184,0.2)';ctx.lineWidth=2;
+ctx.beginPath();ctx.roundRect(rx1,YT,rx2-rx1,YB-YT,6);ctx.stroke();
+for(let i=0;i<=20;i++){
+const yy=YT+(YB-YT)*i/20;
+ctx.strokeStyle='rgba(148,163,184,0.06)';ctx.lineWidth=1;
+ctx.beginPath();ctx.moveTo(rx1+5,yy);ctx.lineTo(rx2-5,yy);ctx.stroke()}
+ctx.strokeStyle='rgba(96,165,250,0.2)';ctx.lineWidth=2;ctx.setLineDash([4,6]);
+ctx.beginPath();ctx.moveTo(CL.cx,YT+15);ctx.lineTo(CL.cx,YB-15);ctx.stroke();ctx.setLineDash([]);
+ctx.fillStyle='rgba(96,165,250,0.3)';
+ctx.beginPath();ctx.moveTo(CL.cx,YT+10);ctx.lineTo(CL.cx-6,YT+22);ctx.lineTo(CL.cx+6,YT+22);ctx.fill();
+ctx.beginPath();ctx.moveTo(CL.cx,YB-10);ctx.lineTo(CL.cx-6,YB-22);ctx.lineTo(CL.cx+6,YB-22);ctx.fill();
+if(morph<0.95){
+LEVELS.forEach((lev,i)=>{
+const y=floorY[i];const a=(1-morph)*0.25;
+ctx.strokeStyle=`rgba(148,163,184,${a})`;ctx.lineWidth=1;
+ctx.beginPath();ctx.moveTo(rx1+3,y);ctx.lineTo(rx2-3,y);ctx.stroke()})}
+ctx.fillStyle='#94a3b8';ctx.font='18px system-ui';ctx.textAlign='center';
+ctx.fillText('Continuous',CL.cx,YT-25);
+ctx.fillStyle='#64748b';ctx.font='14px system-ui';
+ctx.fillText('any energy allowed',CL.cx,YT-6);
+const eLabel=yToE(clBallY).toFixed(2);
+ctx.fillStyle='rgba(96,165,250,0.6)';ctx.font='14px system-ui';ctx.textAlign='left';
+ctx.fillText(`E = ${eLabel} eV`,rx2+12,clBallY+4);
+drawBall(CL.cx,clBallY,'#60a5fa',0.65,'e⁻')}
+
+function drawQuantumSide(){
+const bx1=QT.x1+30,bx2=QT.x2-30,bw=bx2-bx1;
+ctx.fillStyle='rgba(15,23,42,0.3)';
+ctx.fillRect(bx1,YT-10,bw,YB-YT+20);
+ctx.strokeStyle=`rgba(148,163,184,${0.12+morph*0.18})`;ctx.lineWidth=3;
+ctx.beginPath();ctx.moveTo(bx1,YT-30);ctx.lineTo(bx1,YB+10);ctx.stroke();
+ctx.beginPath();ctx.moveTo(bx2,YT-30);ctx.lineTo(bx2,YB+10);ctx.stroke();
+ctx.beginPath();ctx.moveTo(bx1-12,YT-30);ctx.lineTo(QT.cx,YT-55);ctx.lineTo(bx2+12,YT-30);ctx.closePath();
+ctx.fillStyle=`rgba(52,211,153,${morph*0.06})`;ctx.fill();
+ctx.strokeStyle=`rgba(148,163,184,${0.12+morph*0.18})`;ctx.lineWidth=2;ctx.stroke();
+LEVELS.forEach((lev,i)=>{
+const y=floorY[i];const a=0.15+morph*0.7;
+ctx.fillStyle=`rgba(52,211,153,${a*0.15})`;ctx.fillRect(bx1,y-4,bw,8);
+ctx.strokeStyle=`rgba(52,211,153,${a})`;ctx.lineWidth=2+morph;
+ctx.beginPath();ctx.moveTo(bx1,y);ctx.lineTo(bx2,y);ctx.stroke();
+ctx.fillStyle=`rgba(226,232,240,${0.4+morph*0.6})`;ctx.font=`bold ${20+morph*4}px system-ui`;ctx.textAlign='right';
+ctx.fillText(`n=${lev.n}`,bx1-14,y+7);
+ctx.fillStyle=`rgba(148,163,184,${0.3+morph*0.5})`;ctx.font=`${14+morph*2}px system-ui`;ctx.textAlign='left';
+ctx.fillText(`${lev.E.toFixed(2)} eV`,bx2+14,y+5);
+if(i<LEVELS.length-1){
+const ny=floorY[i+1],gap=y-ny;
+if(gap>60&&morph>0.3){
+const nw=Math.min(3,Math.floor(gap/60));
+for(let w=0;w<nw;w++){
+const wy=ny+gap*(w+1)/(nw+1);
+const ww=24,wh=Math.min(20,gap/(nw+1)*0.4);
+ctx.fillStyle=`rgba(96,165,250,${morph*0.06})`;ctx.strokeStyle=`rgba(148,163,184,${morph*0.1})`;ctx.lineWidth=1;
+ctx.fillRect(bx1+25,wy-wh/2,ww,wh);ctx.strokeRect(bx1+25,wy-wh/2,ww,wh);
+ctx.fillRect(bx2-49,wy-wh/2,ww,wh);ctx.strokeRect(bx2-49,wy-wh/2,ww,wh)}}}});
+if(lastTransition&&t-lastTransition.time<40){
+const prog=(t-lastTransition.time)/40;
+const fy=floorY[lastTransition.from],ty=floorY[lastTransition.to];
+const ax=bx1-45;
+ctx.strokeStyle=`rgba(52,211,153,${(1-prog)*0.6})`;ctx.lineWidth=2;
+ctx.setLineDash([4,4]);ctx.beginPath();ctx.moveTo(ax,fy);ctx.lineTo(ax,ty);ctx.stroke();ctx.setLineDash([]);
+const dir=ty<fy?-1:1;
+ctx.fillStyle=`rgba(52,211,153,${(1-prog)*0.6})`;
+ctx.beginPath();ctx.moveTo(ax,ty);ctx.lineTo(ax-5,ty-dir*10);ctx.lineTo(ax+5,ty-dir*10);ctx.fill()}
+if(drag&&morph>0.3){
+const si=nearest(rawDragY),snapY=floorY[si],dist=Math.abs(rawDragY-snapY);
+if(dist>20){
+const fa=Math.min(0.2,dist/200)*morph;
+ctx.fillStyle=`rgba(239,68,68,${fa})`;
+ctx.fillRect(bx1+1,Math.min(rawDragY,snapY),bw-2,Math.abs(rawDragY-snapY));
+const ta=Math.min(1,dist/80)*morph;
+ctx.fillStyle=`rgba(239,68,68,${ta*0.8})`;ctx.font='bold 18px system-ui';ctx.textAlign='center';
+ctx.fillText('⚠ No levels here!',QT.cx,Math.min(rawDragY,snapY)-15)}}
+ctx.fillStyle='#94a3b8';ctx.font='18px system-ui';ctx.textAlign='center';
+ctx.fillText('Discrete',QT.cx,YT-25);
+ctx.fillStyle='#64748b';ctx.font='14px system-ui';
+ctx.fillText('quantized floors only',QT.cx,YT-6);
+const bc=drag?(Math.abs(rawDragY-floorY[nearest(rawDragY)])>20&&morph>0.3?'#f87171':'#34d399'):'#34d399';
+const ba=drag?0.75:1;
+drawBall(QT.cx,elY,bc,ba,'e⁻')}
+
+function drawSpacingAnnotations(){
+if(morph<0.5)return;
+const al=morph*0.5;
+const x=QT.x2+10;
+ctx.fillStyle=`rgba(148,163,184,${al*0.7})`;ctx.font='12px system-ui';ctx.textAlign='left';
+const d12=Math.abs(LEVELS[1].E-LEVELS[0].E).toFixed(1);
+const d45=Math.abs(LEVELS[4].E-LEVELS[3].E).toFixed(2);
+const my12=(floorY[0]+floorY[1])/2;
+const my45=(floorY[3]+floorY[4])/2;
+if(floorY[0]-floorY[1]>50){
+ctx.strokeStyle=`rgba(148,163,184,${al*0.3})`;ctx.lineWidth=1;
+ctx.setLineDash([2,3]);ctx.beginPath();ctx.moveTo(x+2,floorY[0]-5);ctx.lineTo(x+2,floorY[1]+5);ctx.stroke();ctx.setLineDash([]);
+ctx.fillText(`${d12} eV`,x+8,my12+4)}}
+
+function frame(){
+t++;morph=morphEl.value/100;
+if(!drag){const sp=(tgtY-elY)*0.14;velY=(velY+sp)*0.76;elY+=velY}else{elY=rawDragY}
+clBallY+=(elY-clBallY)*0.04;
+photons.forEach(p=>p.update());photons=photons.filter(p=>!p.dead());
+sparks.forEach(s=>s.update());sparks=sparks.filter(s=>!s.dead());
+ctx.fillStyle='#0a0e17';ctx.fillRect(0,0,W,H);
+ctx.strokeStyle='rgba(148,163,184,0.03)';ctx.lineWidth=1;
+for(let y=0;y<H;y+=40){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(W,y);ctx.stroke()}
+for(let x=0;x<W;x+=40){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,H);ctx.stroke()}
+ctx.save();ctx.strokeStyle='rgba(148,163,184,0.12)';ctx.lineWidth=1;ctx.setLineDash([6,8]);
+ctx.beginPath();ctx.moveTo(MID,30);ctx.lineTo(MID,H-30);ctx.stroke();ctx.setLineDash([]);ctx.restore();
+ctx.fillStyle='#475569';ctx.font='bold 20px system-ui';ctx.textAlign='center';ctx.fillText('vs',MID,70);
+drawClassicalSide();
+drawQuantumSide();
+drawSpacingAnnotations();
+photons.forEach(p=>p.draw());
+sparks.forEach(s=>s.draw());
+const ei=LEVELS[curLevel];
+ctx.fillStyle='rgba(52,211,153,0.5)';ctx.font='13px system-ui';ctx.textAlign='center';
+if(!drag)ctx.fillText(`Current: n=${ei.n}  (E = ${ei.E.toFixed(2)} eV)`,QT.cx,YB+40);
+requestAnimationFrame(frame)}
+frame();
+</script>
+</body>
+</html>

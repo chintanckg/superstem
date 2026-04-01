@@ -1,0 +1,544 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Quantum Statistics Distributions</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{
+  background:#0a0e17;
+  color:#e2e8f0;
+  font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',system-ui,sans-serif;
+  display:flex;justify-content:center;align-items:flex-start;
+  min-height:100vh;padding:16px 12px;
+}
+.container{max-width:720px;width:100%}
+.header{text-align:center;margin-bottom:14px}
+.header h1{font-size:18px;font-weight:600;color:#e2e8f0;letter-spacing:-0.3px}
+.header p{font-size:12px;color:#64748b;margin-top:3px}
+.plot-wrap{position:relative;width:100%;border-radius:8px;overflow:hidden;background:#0d1320;border:1px solid rgba(148,163,184,0.08)}
+.plot-wrap canvas{display:block;width:100%;cursor:crosshair}
+.controls{margin-top:12px;display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.slider-group{background:rgba(15,23,42,0.8);border:1px solid rgba(148,163,184,0.08);border-radius:8px;padding:10px 14px}
+.slider-group label{font-size:11px;color:#64748b;display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}
+.slider-group label span{color:#e2e8f0;font-weight:600;font-size:12px;font-variant-numeric:tabular-nums}
+input[type=range]{-webkit-appearance:none;width:100%;height:4px;border-radius:2px;background:#1e293b;outline:none}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:14px;height:14px;border-radius:50%;background:#60a5fa;cursor:pointer;border:2px solid #0a0e17}
+input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;background:#60a5fa;cursor:pointer;border:2px solid #0a0e17}
+.toggles{grid-column:1/-1;display:flex;gap:6px;flex-wrap:wrap;justify-content:center;margin-top:2px}
+.toggle{padding:6px 14px;border-radius:20px;border:1px solid rgba(148,163,184,0.15);background:rgba(15,23,42,0.6);color:#64748b;font-size:11px;font-weight:500;cursor:pointer;transition:all 0.2s;display:flex;align-items:center;gap:6px}
+.toggle:hover{border-color:rgba(148,163,184,0.3)}
+.toggle .dot{width:8px;height:8px;border-radius:50%;opacity:0.4;transition:opacity 0.2s}
+.toggle.active{color:#e2e8f0;border-color:rgba(148,163,184,0.25)}
+.toggle.active .dot{opacity:1}
+.equations{margin-top:14px;background:rgba(15,23,42,0.6);border:1px solid rgba(148,163,184,0.08);border-radius:8px;padding:12px 16px;display:grid;grid-template-columns:1fr;gap:6px}
+.eq-row{display:flex;align-items:center;gap:10px;font-size:11.5px;font-family:'SF Mono',Monaco,Consolas,monospace}
+.eq-row .eq-dot{width:6px;height:6px;border-radius:50%;flex-shrink:0}
+.eq-row .eq-formula{color:#94a3b8}
+.eq-row .eq-desc{color:#475569;font-family:system-ui,sans-serif;font-size:10.5px;margin-left:auto}
+@media(max-width:500px){
+  .controls{grid-template-columns:1fr}
+  .eq-row .eq-desc{display:none}
+}
+</style>
+</head>
+<body>
+<div class="container">
+  <div class="header">
+    <h1>Quantum Statistics: Distribution Functions</h1>
+    <p>Fermi-Dirac · Bose-Einstein · Maxwell-Boltzmann</p>
+  </div>
+  <div class="plot-wrap">
+    <canvas id="plot"></canvas>
+  </div>
+  <div class="controls">
+    <div class="slider-group">
+      <label>Temperature  k<sub>B</sub>T <span id="kbt-val">1.00</span></label>
+      <input type="range" id="kbt-slider" min="0.08" max="3" step="0.01" value="1">
+    </div>
+    <div class="slider-group">
+      <label>Chemical Potential  μ <span id="mu-val">3.00</span></label>
+      <input type="range" id="mu-slider" min="0.2" max="6" step="0.01" value="3">
+    </div>
+    <div class="toggles">
+      <button class="toggle active" id="tog-fd" onclick="toggleDist('fd')">
+        <span class="dot" style="background:#60a5fa"></span>Fermi-Dirac
+      </button>
+      <button class="toggle active" id="tog-be" onclick="toggleDist('be')">
+        <span class="dot" style="background:#f472b6"></span>Bose-Einstein
+      </button>
+      <button class="toggle active" id="tog-mb" onclick="toggleDist('mb')">
+        <span class="dot" style="background:#34d399"></span>Maxwell-Boltzmann
+      </button>
+      <button class="toggle active" id="tog-cl" onclick="toggleDist('cl')">
+        <span class="dot" style="background:rgba(52,211,153,0.3)"></span>Classical Limit
+      </button>
+    </div>
+  </div>
+  <div class="equations">
+    <div class="eq-row"><span class="eq-dot" style="background:#60a5fa"></span><span class="eq-formula">f<sub>FD</sub> = 1 / (e<sup>(ε−μ)/k<sub>B</sub>T</sup> + 1)</span><span class="eq-desc">Fermions: electrons, quarks</span></div>
+    <div class="eq-row"><span class="eq-dot" style="background:#f472b6"></span><span class="eq-formula">f<sub>BE</sub> = 1 / (e<sup>(ε−μ)/k<sub>B</sub>T</sup> − 1)</span><span class="eq-desc">Bosons: photons, phonons</span></div>
+    <div class="eq-row"><span class="eq-dot" style="background:#34d399"></span><span class="eq-formula">f<sub>MB</sub> = e<sup>−(ε−μ)/k<sub>B</sub>T</sup></span><span class="eq-desc">Classical limit</span></div>
+  </div>
+</div>
+<script>
+const canvas = document.getElementById('plot');
+const ctx = canvas.getContext('2d');
+const dpr = window.devicePixelRatio || 1;
+let W, H;
+let plotLeft, plotRight, plotTop, plotBottom;
+
+const epsMin = 0, epsMax = 8;
+const fMin = 0, fMax = 3.2;
+
+let currentKBT = 1.0, targetKBT = 1.0;
+let currentMu = 3.0, targetMu = 3.0;
+let show = { fd: true, be: true, mb: true, cl: true };
+
+let mouseX = -1, mouseY = -1;
+let animTime = 0;
+let lastTime = performance.now();
+
+// Particles flowing along curves
+const NPART = 18;
+let partFD = Array.from({length: NPART}, () => Math.random() * epsMax);
+let partBE = Array.from({length: NPART}, () => Math.random() * epsMax);
+let partMB = Array.from({length: NPART}, () => Math.random() * epsMax);
+
+function resize() {
+  const rect = canvas.parentElement.getBoundingClientRect();
+  W = rect.width;
+  H = Math.round(W * 9 / 16);
+  canvas.width = W * dpr;
+  canvas.height = H * dpr;
+  canvas.style.width = W + 'px';
+  canvas.style.height = H + 'px';
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const ml = Math.max(55, W * 0.08);
+  const mr = Math.max(20, W * 0.035);
+  const mt = Math.max(24, H * 0.06);
+  const mb2 = Math.max(40, H * 0.1);
+  plotLeft = ml; plotRight = W - mr;
+  plotTop = mt; plotBottom = H - mb2;
+}
+
+function epsToX(eps) { return plotLeft + (eps - epsMin) / (epsMax - epsMin) * (plotRight - plotLeft); }
+function fToY(f) { return plotBottom - (f - fMin) / (fMax - fMin) * (plotBottom - plotTop); }
+function xToEps(x) { return epsMin + (x - plotLeft) / (plotRight - plotLeft) * (epsMax - epsMin); }
+
+function fd(eps, mu, kbt) {
+  const x = (eps - mu) / kbt;
+  if (x > 300) return 0;
+  if (x < -300) return 1;
+  return 1 / (Math.exp(x) + 1);
+}
+function be(eps, mu, kbt) {
+  const x = (eps - mu) / kbt;
+  if (x <= 0.0005) return null;
+  if (x > 300) return 0;
+  const v = 1 / (Math.exp(x) - 1);
+  return v > fMax + 1 ? null : v;
+}
+function mb(eps, mu, kbt) {
+  const x = (eps - mu) / kbt;
+  if (x > 300) return 0;
+  const v = Math.exp(-x);
+  return v > fMax + 1 ? null : v;
+}
+
+function drawGrid() {
+  ctx.strokeStyle = 'rgba(148,163,184,0.06)';
+  ctx.lineWidth = 1;
+  for (let eps = 1; eps < epsMax; eps++) {
+    const x = Math.round(epsToX(eps)) + 0.5;
+    ctx.beginPath(); ctx.moveTo(x, plotTop); ctx.lineTo(x, plotBottom); ctx.stroke();
+  }
+  for (let f = 0.5; f <= fMax; f += 0.5) {
+    const y = Math.round(fToY(f)) + 0.5;
+    ctx.beginPath(); ctx.moveTo(plotLeft, y); ctx.lineTo(plotRight, y); ctx.stroke();
+  }
+  // Highlight f=1 line (Pauli limit)
+  ctx.strokeStyle = 'rgba(96,165,250,0.12)';
+  ctx.setLineDash([4, 4]);
+  const y1 = Math.round(fToY(1)) + 0.5;
+  ctx.beginPath(); ctx.moveTo(plotLeft, y1); ctx.lineTo(plotRight, y1); ctx.stroke();
+  ctx.setLineDash([]);
+}
+
+function drawAxes() {
+  ctx.strokeStyle = '#334155';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(plotLeft, plotBottom); ctx.lineTo(plotRight, plotBottom); ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(plotLeft, plotTop); ctx.lineTo(plotLeft, plotBottom); ctx.stroke();
+
+  ctx.fillStyle = '#64748b';
+  ctx.font = '10px system-ui,sans-serif';
+  ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+  ctx.strokeStyle = '#334155'; ctx.lineWidth = 1;
+  for (let eps = 0; eps <= epsMax; eps += 1) {
+    const x = epsToX(eps);
+    if (eps % 2 === 0) {
+      ctx.beginPath(); ctx.moveTo(x, plotBottom); ctx.lineTo(x, plotBottom + 4); ctx.stroke();
+      ctx.fillText(eps, x, plotBottom + 6);
+    }
+  }
+  ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+  for (let f = 0; f <= fMax; f += 0.5) {
+    const y = fToY(f);
+    ctx.beginPath(); ctx.moveTo(plotLeft - 3, y); ctx.lineTo(plotLeft, y); ctx.stroke();
+    if (f === Math.round(f) || f === 0.5) ctx.fillText(f % 1 === 0 ? f.toFixed(0) : f.toFixed(1), plotLeft - 6, y);
+  }
+
+  ctx.fillStyle = '#64748b';
+  ctx.font = '11px system-ui,sans-serif';
+  ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+  ctx.fillText('Energy  ε', (plotLeft + plotRight) / 2, plotBottom + 22);
+
+  ctx.save();
+  ctx.translate(14, (plotTop + plotBottom) / 2);
+  ctx.rotate(-Math.PI / 2);
+  ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
+  ctx.fillText('⟨n(ε)⟩', 0, 0);
+  ctx.restore();
+}
+
+function drawClassicalLimit(mu, kbt) {
+  if (!show.cl) return;
+  const threshold = mu + 3.5 * kbt;
+  if (threshold >= epsMax) return;
+  const x0 = Math.max(epsToX(threshold), plotLeft);
+  const grad = ctx.createLinearGradient(x0, 0, plotRight, 0);
+  grad.addColorStop(0, 'rgba(52,211,153,0)');
+  grad.addColorStop(0.3, 'rgba(52,211,153,0.04)');
+  grad.addColorStop(1, 'rgba(52,211,153,0.06)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(x0, plotTop, plotRight - x0, plotBottom - plotTop);
+
+  // Label
+  const labelX = Math.min(x0 + (plotRight - x0) * 0.5, plotRight - 50);
+  ctx.fillStyle = 'rgba(52,211,153,0.35)';
+  ctx.font = '9px system-ui,sans-serif';
+  ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+  ctx.fillText('Classical Limit', labelX, plotTop + 6);
+  ctx.fillText('All distributions converge', labelX, plotTop + 18);
+}
+
+function drawFermiMarker(mu) {
+  const x = epsToX(mu);
+  if (x < plotLeft || x > plotRight) return;
+  const pulse = 0.6 + 0.4 * Math.sin(animTime * 2);
+  ctx.strokeStyle = `rgba(212,168,83,${0.25 * pulse})`;
+  ctx.lineWidth = 1;
+  ctx.setLineDash([5, 4]);
+  ctx.beginPath(); ctx.moveTo(x, plotTop); ctx.lineTo(x, plotBottom); ctx.stroke();
+  ctx.setLineDash([]);
+
+  // Label
+  ctx.fillStyle = `rgba(212,168,83,${0.7 * pulse})`;
+  ctx.font = '10px system-ui,sans-serif';
+  ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
+  ctx.fillText('μ', x, plotTop - 3);
+
+  // FD value at mu
+  if (show.fd) {
+    const y05 = fToY(0.5);
+    ctx.fillStyle = 'rgba(96,165,250,0.5)';
+    ctx.beginPath(); ctx.arc(x, y05, 3.5, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = 'rgba(96,165,250,0.6)';
+    ctx.font = '9px system-ui,sans-serif';
+    ctx.textAlign = 'left';
+    ctx.fillText('f = ½', x + 7, y05 + 3);
+  }
+}
+
+function drawCurve(fn, color, mu, kbt, label) {
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(plotLeft - 1, plotTop - 1, plotRight - plotLeft + 2, plotBottom - plotTop + 2);
+  ctx.clip();
+
+  const steps = Math.max(300, plotRight - plotLeft);
+  const dx = (epsMax - epsMin) / steps;
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 2.5;
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  let started = false;
+  for (let i = 0; i <= steps; i++) {
+    const eps = epsMin + i * dx;
+    const v = fn(eps, mu, kbt);
+    if (v === null || v < fMin || v > fMax + 0.5) {
+      started = false;
+      continue;
+    }
+    const x = epsToX(eps);
+    const y = fToY(Math.min(v, fMax));
+    if (!started) { ctx.moveTo(x, y); started = true; }
+    else ctx.lineTo(x, y);
+  }
+  ctx.stroke();
+
+  // Subtle glow
+  ctx.strokeStyle = color.replace(')', ',0.15)').replace('rgb', 'rgba');
+  ctx.lineWidth = 8;
+  ctx.beginPath();
+  started = false;
+  for (let i = 0; i <= steps; i++) {
+    const eps = epsMin + i * dx;
+    const v = fn(eps, mu, kbt);
+    if (v === null || v < fMin || v > fMax + 0.5) { started = false; continue; }
+    const x = epsToX(eps);
+    const y = fToY(Math.min(v, fMax));
+    if (!started) { ctx.moveTo(x, y); started = true; }
+    else ctx.lineTo(x, y);
+  }
+  ctx.stroke();
+
+  ctx.restore();
+}
+
+function drawParticles(fn, particles, color, mu, kbt) {
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(plotLeft, plotTop, plotRight - plotLeft, plotBottom - plotTop);
+  ctx.clip();
+  for (let i = 0; i < particles.length; i++) {
+    const eps = particles[i];
+    const v = fn(eps, mu, kbt);
+    if (v === null || v < fMin || v > fMax) continue;
+    const x = epsToX(eps);
+    const y = fToY(v);
+    const alpha = 0.4 + 0.3 * Math.sin(animTime * 3 + i * 1.7);
+    ctx.fillStyle = color.replace('1)', alpha + ')').replace('rgb', 'rgba');
+    ctx.beginPath(); ctx.arc(x, y, 2.5, 0, Math.PI * 2); ctx.fill();
+    // glow
+    ctx.fillStyle = color.replace('1)', (alpha * 0.3) + ')').replace('rgb', 'rgba');
+    ctx.beginPath(); ctx.arc(x, y, 6, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.restore();
+}
+
+function updateParticles(dt) {
+  const speed = 0.7;
+  function update(arr, fn, mu, kbt) {
+    for (let i = 0; i < arr.length; i++) {
+      arr[i] += speed * dt * (0.6 + 0.8 * ((i % 5) / 5));
+      if (arr[i] > epsMax) arr[i] = epsMin + Math.random() * 0.3;
+      // For BE, push particles above mu
+      if (fn === be && arr[i] <= mu + 0.05) arr[i] = mu + 0.05 + Math.random() * 0.5;
+    }
+  }
+  if (show.fd) update(partFD, fd, currentMu, currentKBT);
+  if (show.be) update(partBE, be, currentMu, currentKBT);
+  if (show.mb) update(partMB, mb, currentMu, currentKBT);
+}
+
+function drawAnnotations(mu, kbt) {
+  ctx.font = '9px system-ui,sans-serif';
+
+  // Pauli exclusion annotation
+  if (show.fd) {
+    const y1 = fToY(1);
+    ctx.fillStyle = 'rgba(96,165,250,0.35)';
+    ctx.textAlign = 'right'; ctx.textBaseline = 'bottom';
+    if (mu > 2) ctx.fillText('Pauli exclusion: f ≤ 1', epsToX(mu - 0.3), y1 - 4);
+  }
+
+  // Bose enhancement
+  if (show.be && mu < epsMax - 1) {
+    ctx.fillStyle = 'rgba(244,114,182,0.4)';
+    ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+    const bx = epsToX(mu + 0.3);
+    if (bx < plotRight - 80) ctx.fillText('Bose enhancement', bx, plotTop + 8);
+  }
+}
+
+function drawHover(mu, kbt) {
+  if (mouseX < plotLeft || mouseX > plotRight || mouseY < plotTop || mouseY > plotBottom) return;
+  const eps = xToEps(mouseX);
+  if (eps < epsMin || eps > epsMax) return;
+
+  // Crosshair line
+  ctx.strokeStyle = 'rgba(226,232,240,0.15)';
+  ctx.lineWidth = 1;
+  ctx.setLineDash([3, 3]);
+  ctx.beginPath(); ctx.moveTo(mouseX, plotTop); ctx.lineTo(mouseX, plotBottom); ctx.stroke();
+  ctx.setLineDash([]);
+
+  // Values
+  const vals = [];
+  if (show.fd) { const v = fd(eps, mu, kbt); vals.push({label:'FD', val:v, color:'#60a5fa', y:fToY(Math.min(v,fMax))}); }
+  if (show.be) { const v = be(eps, mu, kbt); if (v !== null && v <= fMax) vals.push({label:'BE', val:v, color:'#f472b6', y:fToY(v)}); }
+  if (show.mb) { const v = mb(eps, mu, kbt); if (v !== null && v <= fMax) vals.push({label:'MB', val:v, color:'#34d399', y:fToY(v)}); }
+
+  // Dots on curves
+  vals.forEach(d => {
+    ctx.fillStyle = d.color;
+    ctx.beginPath(); ctx.arc(mouseX, d.y, 4, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = d.color.replace(')', ',0.2)').replace('#', 'rgba(');
+    // convert hex to rgba... let me just use the direct color with globalAlpha
+    ctx.globalAlpha = 0.25;
+    ctx.fillStyle = d.color;
+    ctx.beginPath(); ctx.arc(mouseX, d.y, 9, 0, Math.PI * 2); ctx.fill();
+    ctx.globalAlpha = 1;
+  });
+
+  // Tooltip box
+  const boxW = 110, boxH = 16 + vals.length * 15 + 4;
+  let bx = mouseX + 14, by = mouseY - boxH / 2;
+  if (bx + boxW > plotRight) bx = mouseX - boxW - 14;
+  if (by < plotTop) by = plotTop;
+  if (by + boxH > plotBottom) by = plotBottom - boxH;
+
+  ctx.fillStyle = 'rgba(10,14,23,0.92)';
+  ctx.strokeStyle = 'rgba(148,163,184,0.15)';
+  ctx.lineWidth = 1;
+  roundRect(ctx, bx, by, boxW, boxH, 5);
+  ctx.fill(); ctx.stroke();
+
+  ctx.fillStyle = '#94a3b8';
+  ctx.font = '9px system-ui,sans-serif';
+  ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+  ctx.fillText('ε = ' + eps.toFixed(2), bx + 8, by + 5);
+
+  vals.forEach((d, i) => {
+    ctx.fillStyle = d.color;
+    ctx.fillText(d.label + ': ' + d.val.toFixed(4), bx + 8, by + 20 + i * 15);
+  });
+}
+
+function roundRect(ctx, x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.lineTo(x + w - r, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+  ctx.lineTo(x + w, y + h - r);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+  ctx.lineTo(x + r, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+  ctx.lineTo(x, y + r);
+  ctx.quadraticCurveTo(x, y, x + r, y);
+  ctx.closePath();
+}
+
+function drawLegend() {
+  const items = [];
+  if (show.fd) items.push({label:'Fermi-Dirac', color:'#60a5fa'});
+  if (show.be) items.push({label:'Bose-Einstein', color:'#f472b6'});
+  if (show.mb) items.push({label:'Maxwell-Boltzmann', color:'#34d399'});
+  
+  ctx.font = '10px system-ui,sans-serif';
+  ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+  
+  let x = plotRight - 8;
+  // Measure widths and right-align
+  let totalW = 0;
+  items.forEach(item => { totalW += ctx.measureText(item.label).width + 22; });
+  x = plotRight - totalW;
+  const y = plotTop + 12;
+
+  items.forEach(item => {
+    ctx.fillStyle = item.color;
+    ctx.beginPath();
+    ctx.moveTo(x, y); ctx.lineTo(x + 12, y);
+    ctx.strokeStyle = item.color; ctx.lineWidth = 2.5; ctx.stroke();
+    ctx.fillStyle = 'rgba(226,232,240,0.7)';
+    ctx.fillText(item.label, x + 16, y);
+    x += ctx.measureText(item.label).width + 28;
+  });
+}
+
+function animate(now) {
+  requestAnimationFrame(animate);
+  const dt = Math.min((now - lastTime) / 1000, 0.05);
+  lastTime = now;
+  animTime += dt;
+
+  // Smooth interpolation
+  currentKBT += (targetKBT - currentKBT) * Math.min(1, 8 * dt);
+  currentMu += (targetMu - currentMu) * Math.min(1, 8 * dt);
+
+  updateParticles(dt);
+
+  // Clear
+  ctx.fillStyle = '#0a0e17';
+  ctx.fillRect(0, 0, W, H);
+
+  // Subtle border glow at top
+  const topGrad = ctx.createLinearGradient(0, 0, 0, 6);
+  topGrad.addColorStop(0, 'rgba(96,165,250,0.05)');
+  topGrad.addColorStop(1, 'rgba(96,165,250,0)');
+  ctx.fillStyle = topGrad;
+  ctx.fillRect(0, 0, W, 6);
+
+  drawClassicalLimit(currentMu, currentKBT);
+  drawGrid();
+  drawAxes();
+  drawFermiMarker(currentMu);
+
+  // Draw curves with fills
+  if (show.mb) {
+    drawCurve(mb, 'rgb(52,211,153)', currentMu, currentKBT, 'MB');
+    drawParticles(mb, partMB, 'rgb(52,211,153)', currentMu, currentKBT);
+  }
+  if (show.be) {
+    drawCurve(be, 'rgb(244,114,182)', currentMu, currentKBT, 'BE');
+    drawParticles(be, partBE, 'rgb(244,114,182)', currentMu, currentKBT);
+  }
+  if (show.fd) {
+    drawCurve(fd, 'rgb(96,165,250)', currentMu, currentKBT, 'FD');
+    drawParticles(fd, partFD, 'rgb(96,165,250)', currentMu, currentKBT);
+  }
+
+  drawAnnotations(currentMu, currentKBT);
+  drawLegend();
+  drawHover(currentMu, currentKBT);
+}
+
+// Event handlers
+const kbtSlider = document.getElementById('kbt-slider');
+const muSlider = document.getElementById('mu-slider');
+const kbtVal = document.getElementById('kbt-val');
+const muVal = document.getElementById('mu-val');
+
+kbtSlider.addEventListener('input', e => {
+  targetKBT = parseFloat(e.target.value);
+  kbtVal.textContent = targetKBT.toFixed(2);
+});
+muSlider.addEventListener('input', e => {
+  targetMu = parseFloat(e.target.value);
+  muVal.textContent = targetMu.toFixed(2);
+});
+
+function toggleDist(key) {
+  show[key] = !show[key];
+  const btn = document.getElementById('tog-' + key);
+  btn.classList.toggle('active', show[key]);
+}
+
+canvas.addEventListener('mousemove', e => {
+  const rect = canvas.getBoundingClientRect();
+  mouseX = (e.clientX - rect.left) * (W / rect.width);
+  mouseY = (e.clientY - rect.top) * (H / rect.height);
+});
+canvas.addEventListener('mouseleave', () => { mouseX = -1; mouseY = -1; });
+
+canvas.addEventListener('touchmove', e => {
+  e.preventDefault();
+  const rect = canvas.getBoundingClientRect();
+  const t = e.touches[0];
+  mouseX = (t.clientX - rect.left) * (W / rect.width);
+  mouseY = (t.clientY - rect.top) * (H / rect.height);
+}, {passive: false});
+canvas.addEventListener('touchend', () => { mouseX = -1; mouseY = -1; });
+
+window.addEventListener('resize', resize);
+resize();
+requestAnimationFrame(animate);
+</script>
+</body>
+</html>

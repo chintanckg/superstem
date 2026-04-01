@@ -1,0 +1,672 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Hydrogen Emission Spectrum Laboratory</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{background:#0a0e17;color:#e2e8f0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',system-ui,sans-serif;display:flex;justify-content:center;min-height:100vh;padding:12px;overflow-y:auto}
+.container{max-width:720px;width:100%}
+header{text-align:center;padding:10px 0 6px}
+header h1{font-size:18px;font-weight:600;letter-spacing:.5px;color:#e2e8f0}
+header h1 span{color:#34d399}
+.formula-box{margin:6px auto;padding:6px 14px;background:rgba(52,211,153,.08);border:1px solid rgba(52,211,153,.2);border-radius:6px;display:inline-block;font-size:14px;font-family:'Courier New',monospace;color:#a7f3d0}
+.formula-box .frac{display:inline-flex;flex-direction:column;align-items:center;vertical-align:middle;margin:0 2px;font-size:12px;line-height:1.1}
+.formula-box .frac .top{border-bottom:1px solid #a7f3d0;padding:0 3px 1px}
+.formula-box .frac .bot{padding:1px 3px 0}
+.canvas-wrap{position:relative;margin:8px 0;border-radius:8px;overflow:hidden;border:1px solid rgba(148,163,184,.1)}
+canvas{display:block;width:100%;cursor:crosshair}
+.tooltip{position:absolute;pointer-events:none;background:rgba(10,14,23,.92);backdrop-filter:blur(12px);border:1px solid rgba(52,211,153,.3);border-radius:8px;padding:10px 14px;font-size:12px;line-height:1.7;opacity:0;transition:opacity .15s;z-index:10;max-width:220px;box-shadow:0 8px 24px rgba(0,0,0,.4)}
+.tooltip.show{opacity:1}
+.tooltip .tt-series{color:#34d399;font-weight:600;font-size:13px}
+.tooltip .tt-label{color:#94a3b8}
+.tooltip .tt-value{color:#e2e8f0;font-weight:500}
+.controls{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:10px 0;padding:12px;background:rgba(15,23,42,.6);border:1px solid rgba(148,163,184,.1);border-radius:8px}
+.ctrl-group{display:flex;flex-direction:column;gap:4px}
+.ctrl-group label{font-size:11px;color:#94a3b8;text-transform:uppercase;letter-spacing:.5px}
+.ctrl-group .ctrl-value{font-size:12px;color:#34d399;font-weight:600}
+.slider-row{display:flex;align-items:center;gap:8px}
+input[type=range]{flex:1;-webkit-appearance:none;appearance:none;height:4px;background:rgba(148,163,184,.2);border-radius:2px;outline:none}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:14px;height:14px;border-radius:50%;background:#34d399;cursor:pointer;box-shadow:0 0 6px rgba(52,211,153,.4)}
+.toggle-row{display:flex;flex-wrap:wrap;gap:6px}
+.toggle-btn{padding:4px 10px;border-radius:4px;border:1px solid rgba(148,163,184,.2);background:rgba(15,23,42,.8);color:#94a3b8;font-size:11px;cursor:pointer;transition:all .2s;font-family:inherit}
+.toggle-btn.active{border-color:rgba(52,211,153,.4);background:rgba(52,211,153,.1);color:#34d399}
+.toggle-btn:hover{border-color:rgba(52,211,153,.3)}
+.switch-row{display:flex;gap:8px;align-items:center}
+.switch-row span{font-size:12px;color:#94a3b8}
+.switch-row span.active{color:#34d399;font-weight:600}
+.switch{position:relative;width:40px;height:20px;background:rgba(148,163,184,.2);border-radius:10px;cursor:pointer;transition:background .2s}
+.switch.on{background:rgba(52,211,153,.3)}
+.switch .knob{position:absolute;top:2px;left:2px;width:16px;height:16px;background:#e2e8f0;border-radius:50%;transition:left .2s}
+.switch.on .knob{left:22px}
+.info-bar{display:flex;justify-content:space-between;padding:6px 12px;font-size:10px;color:#64748b;margin-top:4px}
+</style>
+</head>
+<body>
+<div class="container">
+<header>
+<h1><span>&#x1F52C;</span> Hydrogen Emission Spectrum <span>Laboratory</span></h1>
+<div class="formula-box">
+<span class="frac"><span class="top">1</span><span class="bot">&lambda;</span></span>
+= R<sub>&infin;</sub>
+<span style="font-size:16px">(</span>
+<span class="frac"><span class="top">1</span><span class="bot">n<sub>f</sub>&sup2;</span></span>
+&minus;
+<span class="frac"><span class="top">1</span><span class="bot">n<sub>i</sub>&sup2;</span></span>
+<span style="font-size:16px">)</span>
+</div>
+</header>
+<div class="canvas-wrap" id="canvasWrap">
+<canvas id="mainCanvas"></canvas>
+<div class="tooltip" id="tooltip"></div>
+</div>
+<div class="controls">
+<div class="ctrl-group">
+<label>Excitation Energy <span class="ctrl-value" id="excVal">n=5</span></label>
+<div class="slider-row">
+<span style="font-size:10px;color:#64748b">Low</span>
+<input type="range" id="excSlider" min="2" max="12" value="5" step="1">
+<span style="font-size:10px;color:#64748b">High</span>
+</div>
+</div>
+<div class="ctrl-group">
+<label>Spectral Series</label>
+<div class="toggle-row">
+<button class="toggle-btn active" data-series="lyman" style="border-color:rgba(192,132,252,.4)">Lyman (UV)</button>
+<button class="toggle-btn active" data-series="balmer" style="border-color:rgba(96,165,250,.4)">Balmer (Vis)</button>
+<button class="toggle-btn active" data-series="paschen" style="border-color:rgba(248,113,113,.4)">Paschen (IR)</button>
+<button class="toggle-btn active" data-series="brackett" style="border-color:rgba(251,191,36,.4)">Brackett (IR)</button>
+</div>
+</div>
+<div class="ctrl-group">
+<label>Spectrum Mode</label>
+<div class="switch-row">
+<span class="active" id="emLabel">Emission</span>
+<div class="switch" id="modeSwitch"><div class="knob"></div></div>
+<span id="abLabel">Absorption</span>
+</div>
+</div>
+<div class="ctrl-group">
+<label>Isotope</label>
+<div class="switch-row">
+<span class="active" id="hLabel">Hydrogen</span>
+<div class="switch" id="isoSwitch"><div class="knob"></div></div>
+<span id="dLabel">Deuterium</span>
+</div>
+</div>
+</div>
+<div class="info-bar">
+<span id="lineCount">Lines: 0</span>
+<span id="rydbergVal">R = 1.0968&times;10&sup7; m&supmin;&sup1;</span>
+<span>60 fps</span>
+</div>
+</div>
+<script>
+(function(){
+var canvas=document.getElementById('mainCanvas');
+var ctx=canvas.getContext('2d');
+var wrap=document.getElementById('canvasWrap');
+var tooltipEl=document.getElementById('tooltip');
+var W=720,H=560;
+var dpr=Math.min(window.devicePixelRatio||1,2);
+canvas.width=W*dpr;canvas.height=H*dpr;
+canvas.style.width=W+'px';canvas.style.height=H+'px';
+ctx.scale(dpr,dpr);
+
+var R_INF=1.0973731568e7;
+var m_e=5.4858e-4,m_H=1.00728,m_D=2.01410;
+var R_Hydrogen=R_INF/(1+m_e/m_H);
+var R_Deuterium=R_INF/(1+m_e/m_D);
+var hPlanck=6.626e-34,cLight=3e8,eVolt=1.602e-19;
+var greekLetters=['\u03B1','\u03B2','\u03B3','\u03B4','\u03B5','\u03B6','\u03B7','\u03B8','\u03B9','\u03BA'];
+var seriesDefs=[
+{name:'Lyman',prefix:'L',nf:1,color:'#c084fc',bg:'rgba(192,132,252,',region:'UV'},
+{name:'Balmer',prefix:'H',nf:2,color:'#60a5fa',bg:'rgba(96,165,250,',region:'Visible'},
+{name:'Paschen',prefix:'Pa',nf:3,color:'#f87171',bg:'rgba(248,113,113,',region:'IR'},
+{name:'Brackett',prefix:'Br',nf:4,color:'#fbbf24',bg:'rgba(251,191,36,',region:'IR'}
+];
+
+var state={
+excitation:5,
+showSeries:{lyman:true,balmer:true,paschen:true,brackett:true},
+emission:true,
+atom:'H',
+hoveredLine:null,
+time:0,
+mouseX:-1,mouseY:-1
+};
+
+var spectralLines=[];
+var particles=[];
+var tubeY=0,tubeH=65;
+var specY=82,specH=80;
+var contY=170,contH=28;
+var axisY=202;
+var energyY=235,energyH=310;
+var specLeft=50,specRight=W-20;
+var specW=specRight-specLeft;
+var logMin=Math.log10(85),logMax=Math.log10(2300);
+
+function wlToX(lam){return specLeft+(Math.log10(lam)-logMin)/(logMax-logMin)*specW;}
+function xToWl(x){var f=(x-specLeft)/specW;return Math.pow(10,logMin+f*(logMax-logMin));}
+
+function initParticles(){
+particles=[];
+for(var i=0;i<80;i++){
+particles.push({
+x:60+Math.random()*(W-120),
+y:tubeY+12+Math.random()*(tubeH-24),
+vx:(Math.random()-0.5)*1.5,
+vy:(Math.random()-0.5)*0.8,
+life:Math.random(),
+size:Math.random()*2.5+0.5,
+phase:Math.random()*Math.PI*2
+});}
+}
+
+function calcLines(){
+var R=state.atom==='H'?R_Hydrogen:R_Deuterium;
+spectralLines=[];
+for(var s=0;s<seriesDefs.length;s++){
+var ser=seriesDefs[s];
+for(var ni=ser.nf+1;ni<=14;ni++){
+var invL=R*(1/(ser.nf*ser.nf)-1/(ni*ni));
+var lam=1/invL*1e9;
+var energy=hPlanck*cLight*invL/eVolt;
+var idx=ni-ser.nf-1;
+var greekName=idx<greekLetters.length?ser.prefix+greekLetters[idx]:ser.prefix+(ni);
+var reg=lam<380?'UV':lam>750?'IR':'Visible';
+var intensity=Math.pow(ser.nf,2)/(ni*ni*ni)*5;
+if(intensity>1)intensity=1;
+spectralLines.push({
+series:ser.name,
+seriesKey:ser.name.toLowerCase(),
+nf:ser.nf,ni:ni,
+wavelength:lam,
+energy:energy,
+color:ser.color,
+bg:ser.bg,
+region:reg,
+name:greekName,
+intensity:intensity,
+visColor:wavelengthToRGB(lam),
+x:wlToX(lam)
+});
+}}
+document.getElementById('lineCount').textContent='Lines: '+spectralLines.length;
+document.getElementById('rydbergVal').textContent='R = '+(R/1e7).toFixed(4)+'\u00D710\u2077 m\u207B\u00B9';
+}
+
+function wavelengthToRGB(wl){
+var r=0,g=0,b=0;
+if(wl>=380&&wl<440){r=-(wl-440)/(440-380);g=0;b=1;}
+else if(wl>=440&&wl<490){r=0;g=(wl-440)/(490-440);b=1;}
+else if(wl>=490&&wl<510){r=0;g=1;b=-(wl-510)/(510-490);}
+else if(wl>=510&&wl<580){r=(wl-510)/(580-510);g=1;b=0;}
+else if(wl>=580&&wl<645){r=1;g=-(wl-645)/(645-580);b=0;}
+else if(wl>=645&&wl<=780){r=1;g=0;b=0;}
+var f=1;
+if(wl>=380&&wl<420)f=0.3+0.7*(wl-380)/40;
+else if(wl>=645&&wl<=780)f=0.3+0.7*(780-wl)/135;
+else if(wl<380||wl>780)f=0;
+return 'rgb('+Math.round(r*f*255)+','+Math.round(g*f*255)+','+Math.round(b*f*255)+')';
+}
+
+function isSeriesVisible(key){return state.showSeries[key];}
+function isLineExcited(line){return line.ni<=state.excitation;}
+function isLineVisible(line){return isSeriesVisible(line.seriesKey)&&isLineExcited(line);}
+
+function drawTube(){
+var cx=W/2,cy=tubeY+tubeH/2;
+var tw=W-80,th=tubeH-10;
+var exc=state.excitation/12;
+// Tube body
+ctx.save();
+var grad=ctx.createLinearGradient(40,cy-th/2,40,cy+th/2);
+grad.addColorStop(0,'rgba(30,20,50,0.6)');
+grad.addColorStop(0.5,'rgba(60,20,80,'+(0.3+exc*0.4)+')');
+grad.addColorStop(1,'rgba(30,20,50,0.6)');
+ctx.fillStyle=grad;
+roundRect(ctx,40,cy-th/2,tw,th,th/2);
+ctx.fill();
+// Inner glow
+var igr=ctx.createRadialGradient(cx,cy,0,cx,cy,tw/2);
+var glowA=0.15+exc*0.5;
+igr.addColorStop(0,'rgba(200,120,255,'+glowA+')');
+igr.addColorStop(0.5,'rgba(180,80,220,'+(glowA*0.4)+')');
+igr.addColorStop(1,'rgba(100,40,160,0)');
+ctx.fillStyle=igr;
+roundRect(ctx,40,cy-th/2,tw,th,th/2);
+ctx.fill();
+// Particles
+var t=state.time;
+for(var i=0;i<particles.length;i++){
+var p=particles[i];
+if(!state.emission&&i%3===0)continue;
+p.x+=p.vx*(0.5+exc);
+p.y+=p.vy*(0.3+exc*0.5);
+if(p.x<60||p.x>W-60){p.vx*=-1;p.x=Math.max(60,Math.min(W-60,p.x));}
+if(p.y<cy-th/2+6||p.y>cy+th/2-6){p.vy*=-1;}
+p.life+=0.02;
+var flicker=0.5+0.5*Math.sin(t*3+p.phase);
+var alpha=flicker*exc*0.9;
+var sz=p.size*(1+0.3*Math.sin(t*5+p.phase));
+ctx.beginPath();
+ctx.arc(p.x,p.y,sz,0,Math.PI*2);
+ctx.fillStyle='rgba(200,140,255,'+alpha+')';
+ctx.fill();
+if(alpha>0.3){
+ctx.beginPath();
+ctx.arc(p.x,p.y,sz*2.5,0,Math.PI*2);
+ctx.fillStyle='rgba(180,100,240,'+(alpha*0.15)+')';
+ctx.fill();
+}}
+// Electrodes
+var eW=16,eH=th-4;
+ctx.fillStyle='#374151';
+roundRect(ctx,35,cy-eH/2,eW,eH,3);ctx.fill();
+ctx.fillStyle='#4b5563';
+roundRect(ctx,36,cy-eH/2+1,eW-2,eH-2,2);ctx.fill();
+ctx.fillStyle='#374151';
+roundRect(ctx,W-51,cy-eH/2,eW,eH,3);ctx.fill();
+ctx.fillStyle='#4b5563';
+roundRect(ctx,W-50,cy-eH/2+1,eW-2,eH-2,2);ctx.fill();
+// Glass outline
+ctx.strokeStyle='rgba(148,163,184,0.2)';
+ctx.lineWidth=1.5;
+roundRect(ctx,40,cy-th/2,tw,th,th/2);
+ctx.stroke();
+// Label
+ctx.fillStyle='#64748b';
+ctx.font='10px system-ui';
+ctx.textAlign='center';
+ctx.fillText(state.atom==='H'?'Hydrogen Gas Discharge Tube':'Deuterium Gas Discharge Tube',cx,tubeY+tubeH+2);
+ctx.restore();
+}
+
+function drawSpectrum(){
+var t=state.time;
+// Background
+ctx.fillStyle='#060810';
+ctx.fillRect(specLeft-2,specY,specW+4,specH);
+// Region labels background hints
+var uvEnd=wlToX(380),visEnd=wlToX(750);
+// UV region tint
+ctx.fillStyle='rgba(100,50,180,0.03)';
+ctx.fillRect(specLeft,specY,uvEnd-specLeft,specH);
+// Visible region tint
+if(!state.emission){
+// Draw continuous spectrum for absorption mode
+for(var px=Math.max(specLeft,uvEnd);px<Math.min(specRight,visEnd);px++){
+var wl=xToWl(px);
+ctx.fillStyle=wavelengthToRGB(wl);
+ctx.globalAlpha=0.7;
+ctx.fillRect(px,specY,1.5,specH);
+}
+ctx.globalAlpha=1;
+}
+// Draw spectral lines
+var visibleCount=0;
+for(var i=0;i<spectralLines.length;i++){
+var line=spectralLines[i];
+if(!isLineVisible(line))continue;
+visibleCount++;
+var x=line.x;
+if(x<specLeft||x>specRight)continue;
+var pulse=0.85+0.15*Math.sin(t*2+i*0.7);
+var intens=line.intensity*pulse;
+var isHovered=state.hoveredLine===i;
+if(state.emission){
+// Emission: bright lines on dark
+var lw=isHovered?3:Math.max(1.2,intens*2.5);
+ctx.lineWidth=lw;
+if(line.region==='Visible'){
+ctx.strokeStyle=line.visColor;
+}else{
+ctx.strokeStyle=line.color;
+}
+ctx.globalAlpha=isHovered?1:Math.max(0.4,intens);
+ctx.beginPath();
+ctx.moveTo(x,specY+2);ctx.lineTo(x,specY+specH-2);
+ctx.stroke();
+// Glow
+if(intens>0.3||isHovered){
+ctx.save();
+ctx.shadowBlur=isHovered?12:6;
+ctx.shadowColor=line.region==='Visible'?line.visColor:line.color;
+ctx.globalAlpha=(isHovered?0.8:intens*0.5);
+ctx.lineWidth=isHovered?2:1;
+ctx.beginPath();
+ctx.moveTo(x,specY+2);ctx.lineTo(x,specY+specH-2);
+ctx.stroke();
+ctx.restore();
+}
+ctx.globalAlpha=1;
+}else{
+// Absorption: dark lines on continuous
+var lw2=isHovered?4:Math.max(1.5,intens*3);
+ctx.fillStyle='#060810';
+ctx.globalAlpha=isHovered?1:Math.max(0.5,intens);
+ctx.fillRect(x-lw2/2,specY,lw2,specH);
+ctx.globalAlpha=1;
+}
+}
+// Series labels
+ctx.font='9px system-ui';ctx.textAlign='center';
+var seriesPos=[{key:'lyman',x:wlToX(110),c:'#c084fc'},{key:'balmer',x:wlToX(500),c:'#60a5fa'},{key:'paschen',x:wlToX(1100),c:'#f87171'},{key:'brackett',x:wlToX(1900),c:'#fbbf24'}];
+for(var s=0;s<seriesPos.length;s++){
+var sp=seriesPos[s];
+if(state.showSeries[sp.key]){
+ctx.fillStyle=sp.c;
+ctx.globalAlpha=0.6;
+ctx.fillText(seriesDefs[s].name,sp.x,specY-3);
+ctx.globalAlpha=1;
+}}
+// Region labels
+ctx.font='9px system-ui';ctx.fillStyle='#475569';
+ctx.globalAlpha=0.5;
+ctx.textAlign='center';
+ctx.fillText('UV',specLeft+(uvEnd-specLeft)/2,specY+specH+10);
+ctx.fillText('Visible',(uvEnd+visEnd)/2,specY+specH+10);
+ctx.fillText('Infrared',(visEnd+specRight)/2,specY+specH+10);
+ctx.globalAlpha=1;
+// Borders
+ctx.strokeStyle='rgba(148,163,184,0.15)';
+ctx.lineWidth=1;
+ctx.strokeRect(specLeft-2,specY,specW+4,specH);
+// Dashed region boundaries
+ctx.setLineDash([3,3]);
+ctx.strokeStyle='rgba(148,163,184,0.1)';
+ctx.beginPath();ctx.moveTo(uvEnd,specY);ctx.lineTo(uvEnd,specY+specH);ctx.stroke();
+ctx.beginPath();ctx.moveTo(visEnd,specY);ctx.lineTo(visEnd,specY+specH);ctx.stroke();
+ctx.setLineDash([]);
+}
+
+function drawContinuousSpectrum(){
+ctx.fillStyle='#94a3b8';
+ctx.font='10px system-ui';ctx.textAlign='left';
+ctx.fillText('Continuous',specLeft-2,contY-3);
+ctx.fillStyle='#0c0e14';
+ctx.fillRect(specLeft-2,contY,specW+4,contH);
+for(var px=specLeft;px<specRight;px++){
+var wl=xToWl(px);
+if(wl>=360&&wl<=800){
+ctx.fillStyle=wavelengthToRGB(wl);
+ctx.globalAlpha=0.85;
+ctx.fillRect(px,contY,1.5,contH);
+}}
+ctx.globalAlpha=1;
+ctx.strokeStyle='rgba(148,163,184,0.15)';ctx.lineWidth=1;
+ctx.strokeRect(specLeft-2,contY,specW+4,contH);
+}
+
+function drawAxis(){
+var y=axisY;
+ctx.strokeStyle='rgba(148,163,184,0.3)';ctx.lineWidth=1;
+ctx.beginPath();ctx.moveTo(specLeft,y);ctx.lineTo(specRight,y);ctx.stroke();
+var ticks=[90,100,120,150,200,300,400,500,600,700,800,1000,1200,1500,2000];
+ctx.font='9px system-ui';ctx.textAlign='center';ctx.fillStyle='#64748b';
+for(var t=0;t<ticks.length;t++){
+var x=wlToX(ticks[t]);
+if(x<specLeft||x>specRight)continue;
+ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x,y+4);ctx.stroke();
+ctx.fillText(ticks[t],x,y+14);
+}
+ctx.fillStyle='#475569';ctx.font='9px system-ui';
+ctx.fillText('Wavelength (nm)',W/2,y+26);
+}
+
+function drawEnergyDiagram(){
+var ey=energyY,eh=energyH;
+var left=60,right=W-30;
+var w=right-left;
+var top=ey+15,bot=ey+eh-10;
+var range=bot-top;
+// Title
+ctx.fillStyle='#94a3b8';ctx.font='10px system-ui';ctx.textAlign='left';
+ctx.fillText('Energy Level Diagram',left,ey+5);
+// Energy scale
+function eToY(e){return bot-(e+13.6)/13.6*range;}
+// Draw levels
+var levels=[1,2,3,4,5,6,7];
+ctx.font='10px system-ui';
+for(var i=0;i<levels.length;i++){
+var n=levels[i];
+var en=-13.6/(n*n);
+var y=eToY(en);
+var excited=n<=state.excitation;
+ctx.strokeStyle=excited?'rgba(226,232,240,0.5)':'rgba(148,163,184,0.15)';
+ctx.lineWidth=excited?1.5:0.8;
+ctx.beginPath();ctx.moveTo(left+30,y);ctx.lineTo(right-80,y);ctx.stroke();
+ctx.fillStyle=excited?'#e2e8f0':'#475569';
+ctx.textAlign='left';
+ctx.fillText('n='+n,left,y+4);
+ctx.textAlign='right';
+ctx.fillText(en.toFixed(2)+' eV',right,y+4);
+}
+// Ionization level
+var yInf=eToY(0);
+ctx.setLineDash([4,4]);
+ctx.strokeStyle='rgba(148,163,184,0.2)';ctx.lineWidth=0.8;
+ctx.beginPath();ctx.moveTo(left+30,yInf);ctx.lineTo(right-80,yInf);ctx.stroke();
+ctx.setLineDash([]);
+ctx.fillStyle='#475569';ctx.textAlign='left';ctx.fillText('n=\u221E',left,yInf+4);
+ctx.textAlign='right';ctx.fillText('0 eV',right,yInf+4);
+// Draw transition arrows
+var seriesXOffsets={Lyman:0,Balmer:1,Paschen:2,Brackett:3};
+var arrowZoneLeft=left+40;
+var arrowZoneW=(right-80)-(left+40);
+for(var i=0;i<spectralLines.length;i++){
+var line=spectralLines[i];
+if(!isLineVisible(line))continue;
+var yTop=eToY(-13.6/(line.ni*line.ni));
+var yBot=eToY(-13.6/(line.nf*line.nf));
+var off=seriesXOffsets[line.series]||0;
+var numInSeries=Math.min(state.excitation-line.nf,10);
+var idxInSeries=line.ni-line.nf-1;
+var sx=arrowZoneLeft+off*(arrowZoneW/4)+(idxInSeries/(numInSeries+1))*(arrowZoneW/4)+arrowZoneW/8;
+var isHov=state.hoveredLine===i;
+var alpha=isHov?0.9:(line.intensity*0.4);
+ctx.strokeStyle=line.color;
+ctx.globalAlpha=alpha;
+ctx.lineWidth=isHov?2:1;
+ctx.beginPath();
+ctx.moveTo(sx,yTop+2);
+ctx.lineTo(sx,yBot-2);
+ctx.stroke();
+// Arrow head
+ctx.beginPath();
+if(state.emission){
+ctx.moveTo(sx-3,yBot-7);ctx.lineTo(sx,yBot-2);ctx.lineTo(sx+3,yBot-7);
+}else{
+ctx.moveTo(sx-3,yTop+7);ctx.lineTo(sx,yTop+2);ctx.lineTo(sx+3,yTop+7);
+}
+ctx.stroke();
+// Photon wiggle for hovered
+if(isHov){
+ctx.save();
+var midY=(yTop+yBot)/2;
+for(var w2=0;w2<3;w2++){
+var wy=midY-10+w2*10;
+ctx.beginPath();
+for(var px=0;px<20;px++){
+var wx=sx+15+px;
+var wvy=wy+Math.sin(px*0.8+state.time*6)*3;
+if(px===0)ctx.moveTo(wx,wvy);else ctx.lineTo(wx,wvy);
+}
+ctx.strokeStyle=line.color;
+ctx.globalAlpha=0.6;
+ctx.lineWidth=1;
+ctx.stroke();
+}
+ctx.fillStyle=line.color;
+ctx.globalAlpha=0.8;
+ctx.font='9px system-ui';ctx.textAlign='left';
+ctx.fillText('\u03B3 '+line.wavelength.toFixed(1)+' nm',sx+38,midY+3);
+ctx.restore();
+}
+ctx.globalAlpha=1;
+}
+// Series labels at bottom of diagram
+ctx.font='9px system-ui';ctx.textAlign='center';
+for(var s=0;s<seriesDefs.length;s++){
+if(!state.showSeries[seriesDefs[s].name.toLowerCase()])continue;
+var cx=arrowZoneLeft+s*(arrowZoneW/4)+arrowZoneW/8;
+ctx.fillStyle=seriesDefs[s].color;
+ctx.globalAlpha=0.5;
+ctx.fillText(seriesDefs[s].name,cx,bot+18);
+ctx.globalAlpha=1;
+}
+}
+
+function drawHoverLine(){
+if(state.hoveredLine===null)return;
+var line=spectralLines[state.hoveredLine];
+var x=line.x;
+// Highlight line on spectrum
+ctx.save();
+ctx.strokeStyle='#ffffff';
+ctx.lineWidth=0.5;
+ctx.setLineDash([2,2]);
+ctx.globalAlpha=0.4;
+ctx.beginPath();ctx.moveTo(x,specY-8);ctx.lineTo(x,specY+specH+5);ctx.stroke();
+ctx.setLineDash([]);
+ctx.restore();
+}
+
+function updateTooltip(){
+if(state.hoveredLine===null){
+tooltipEl.className='tooltip';
+return;
+}
+var line=spectralLines[state.hoveredLine];
+var regionEmoji=line.region==='UV'?'\uD83D\uDD2E':line.region==='Visible'?'\uD83C\uDF08':'\uD83D\uDD34';
+var html='<div class="tt-series">'+line.series+' Series ('+line.name+')</div>';
+html+='<div><span class="tt-label">Transition: </span><span class="tt-value">n='+line.ni+' \u2192 n='+line.nf+'</span></div>';
+html+='<div><span class="tt-label">Wavelength: </span><span class="tt-value">'+line.wavelength.toFixed(2)+' nm</span></div>';
+html+='<div><span class="tt-label">Energy: </span><span class="tt-value">'+line.energy.toFixed(3)+' eV</span></div>';
+html+='<div><span class="tt-label">Region: </span><span class="tt-value">'+regionEmoji+' '+line.region+'</span></div>';
+if(state.atom==='D'){
+var lamH=1/(R_Hydrogen*(1/(line.nf*line.nf)-1/(line.ni*line.ni)))*1e9;
+var shift=line.wavelength-lamH;
+html+='<div><span class="tt-label">Isotope shift: </span><span class="tt-value" style="color:#34d399">'+shift.toFixed(3)+' nm</span></div>';
+}
+tooltipEl.innerHTML=html;
+tooltipEl.className='tooltip show';
+var tx=state.mouseX+15;
+var ty=state.mouseY-60;
+if(tx+220>720)tx=state.mouseX-230;
+if(ty<0)ty=10;
+tooltipEl.style.left=tx+'px';
+tooltipEl.style.top=ty+'px';
+}
+
+function findHoveredLine(mx,my){
+if(my<specY||my>specY+specH)return null;
+var closest=null,minDist=8;
+for(var i=0;i<spectralLines.length;i++){
+var line=spectralLines[i];
+if(!isLineVisible(line))continue;
+var d=Math.abs(mx-line.x);
+if(d<minDist){minDist=d;closest=i;}
+}
+return closest;
+}
+
+function roundRect(c,x,y,w,h,r){
+c.beginPath();
+c.moveTo(x+r,y);
+c.lineTo(x+w-r,y);
+c.quadraticCurveTo(x+w,y,x+w,y+r);
+c.lineTo(x+w,y+h-r);
+c.quadraticCurveTo(x+w,y+h,x+w-r,y+h);
+c.lineTo(x+r,y+h);
+c.quadraticCurveTo(x,y+h,x,y+h-r);
+c.lineTo(x,y+r);
+c.quadraticCurveTo(x,y,x+r,y);
+c.closePath();
+}
+
+function draw(){
+ctx.clearRect(0,0,W,H);
+ctx.fillStyle='#0a0e17';
+ctx.fillRect(0,0,W,H);
+state.time+=0.016;
+drawTube();
+drawSpectrum();
+drawContinuousSpectrum();
+drawAxis();
+drawEnergyDiagram();
+drawHoverLine();
+updateTooltip();
+// Spectrum mode label
+ctx.fillStyle='#94a3b8';ctx.font='10px system-ui';ctx.textAlign='left';
+ctx.fillText(state.emission?'Emission Spectrum':'Absorption Spectrum',specLeft-2,specY-3);
+requestAnimationFrame(draw);
+}
+
+// Event handlers
+canvas.addEventListener('mousemove',function(e){
+var rect=canvas.getBoundingClientRect();
+var scaleX=W/rect.width;
+var scaleY=H/rect.height;
+state.mouseX=(e.clientX-rect.left)*scaleX;
+state.mouseY=(e.clientY-rect.top)*scaleY;
+state.hoveredLine=findHoveredLine(state.mouseX,state.mouseY);
+});
+canvas.addEventListener('mouseleave',function(){
+state.hoveredLine=null;
+state.mouseX=-1;state.mouseY=-1;
+});
+
+document.getElementById('excSlider').addEventListener('input',function(){
+state.excitation=parseInt(this.value);
+document.getElementById('excVal').textContent='n='+state.excitation;
+});
+
+document.querySelectorAll('.toggle-btn[data-series]').forEach(function(btn){
+btn.addEventListener('click',function(){
+var key=this.dataset.series;
+state.showSeries[key]=!state.showSeries[key];
+this.classList.toggle('active');
+});
+});
+
+document.getElementById('modeSwitch').addEventListener('click',function(){
+state.emission=!state.emission;
+this.classList.toggle('on');
+document.getElementById('emLabel').classList.toggle('active',state.emission);
+document.getElementById('abLabel').classList.toggle('active',!state.emission);
+});
+
+document.getElementById('isoSwitch').addEventListener('click',function(){
+state.atom=state.atom==='H'?'D':'H';
+this.classList.toggle('on');
+document.getElementById('hLabel').classList.toggle('active',state.atom==='H');
+document.getElementById('dLabel').classList.toggle('active',state.atom==='D');
+calcLines();
+});
+
+// Handle resize
+function resize(){
+var cw=wrap.clientWidth;
+if(cw<W){
+canvas.style.width=cw+'px';
+canvas.style.height=(cw*H/W)+'px';
+}else{
+canvas.style.width=W+'px';
+canvas.style.height=H+'px';
+}
+}
+window.addEventListener('resize',resize);
+
+// Init
+initParticles();
+calcLines();
+resize();
+requestAnimationFrame(draw);
+})();
+</script>
+</body>
+</html>

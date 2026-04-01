@@ -1,0 +1,646 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Thermal Excitation Near the Fermi Surface</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;}
+html,body{background:#0a0e17;color:#e2e8f0;font-family:system-ui,-apple-system,'Segoe UI',sans-serif;display:flex;justify-content:center;align-items:center;min-height:100vh;overflow:hidden;}
+.container{width:720px;max-width:100vw;}
+.header{display:flex;justify-content:space-between;align-items:baseline;padding:10px 12px 6px;border-bottom:1px solid rgba(148,163,184,0.12);}
+.header h1{font-size:15px;font-weight:600;letter-spacing:-0.3px;color:#e2e8f0;}
+.header span{font-size:10px;color:#64748b;letter-spacing:0.5px;}
+canvas{display:block;width:720px;height:420px;cursor:crosshair;}
+.controls{padding:10px 14px;border-top:1px solid rgba(148,163,184,0.12);display:flex;flex-wrap:wrap;align-items:center;gap:12px;}
+.ctrl-group{display:flex;align-items:center;gap:6px;}
+.ctrl-group label{font-size:11px;color:#94a3b8;white-space:nowrap;}
+.ctrl-group .val{font-size:12px;color:#e2e8f0;font-variant-numeric:tabular-nums;min-width:58px;}
+input[type=range]{-webkit-appearance:none;width:180px;height:4px;background:rgba(148,163,184,0.2);border-radius:2px;outline:none;}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:14px;height:14px;border-radius:50%;background:#d4a853;cursor:pointer;border:2px solid #0a0e17;}
+input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;background:#d4a853;cursor:pointer;border:2px solid #0a0e17;}
+.toggle{display:flex;align-items:center;gap:5px;cursor:pointer;font-size:11px;color:#94a3b8;user-select:none;}
+.toggle input{display:none;}
+.toggle .box{width:14px;height:14px;border:1.5px solid #475569;border-radius:3px;display:flex;align-items:center;justify-content:center;transition:all .2s;}
+.toggle input:checked+.box{background:#34d399;border-color:#34d399;}
+.toggle .box::after{content:'✓';font-size:9px;color:#0a0e17;opacity:0;transition:opacity .2s;}
+.toggle input:checked+.box::after{opacity:1;}
+.stats{display:flex;gap:16px;margin-left:auto;}
+.stat{font-size:11px;color:#94a3b8;}
+.stat b{color:#e2e8f0;font-weight:500;}
+.tooltip-box{position:absolute;background:rgba(15,23,42,0.95);backdrop-filter:blur(8px);border:1px solid rgba(148,163,184,0.2);border-radius:6px;padding:8px 10px;font-size:11px;color:#e2e8f0;pointer-events:none;opacity:0;transition:opacity .15s;z-index:10;max-width:220px;line-height:1.5;}
+.tooltip-box.visible{opacity:1;}
+.tooltip-box .tl{color:#94a3b8;}
+.tooltip-box .tv{color:#34d399;font-weight:500;}
+.tooltip-box .tw{color:#d4a853;}
+.hint{font-size:10px;color:#475569;padding:4px 14px 8px;}
+</style>
+</head>
+<body>
+<div class="container">
+<div class="header"><h1>Thermal Excitation Near the Fermi Surface</h1><span>superstem.ai</span></div>
+<canvas id="cv" width="1440" height="840"></canvas>
+<div class="controls">
+<div class="ctrl-group">
+<label>Temperature</label>
+<input type="range" id="tempSlider" min="0" max="200" value="0" step="1">
+<span class="val" id="tempVal">T = 0 T<sub>F</sub></span>
+</div>
+<label class="toggle"><input type="checkbox" id="togActive" checked><span class="box"></span>Active zone</label>
+<label class="toggle"><input type="checkbox" id="togDim"><span class="box"></span>Dim frozen</label>
+<div class="stats">
+<div class="stat">Active: <b id="statActive">0.0%</b></div>
+<div class="stat">Excited: <b id="statExcited">0/32</b></div>
+</div>
+</div>
+<div class="hint">Click on any electron to inspect its quantum state</div>
+<div class="tooltip-box" id="tooltip"></div>
+</div>
+<script>
+(function(){
+const cv=document.getElementById('cv');
+const ctx=cv.getContext('2d');
+const DPR=2;
+const W=720*DPR, H=420*DPR;
+
+// Physics constants
+const E_F=1.0;
+const MAX_E=1.55;
+const NUM_LEVELS=25;
+const MAX_OCC=2;
+const levelEnergies=[];
+for(let i=0;i<NUM_LEVELS;i++) levelEnergies.push((i+0.5)*MAX_E/NUM_LEVELS);
+
+// Find levels below E_F
+const levelsBelow=levelEnergies.filter(e=>e<E_F).length;
+const TOTAL_ELECTRONS=levelsBelow*MAX_OCC;
+
+function fermiDirac(e,T){
+  if(T<0.001) return e<E_F?1.0:(e===E_F?0.5:0.0);
+  const x=(e-E_F)/T;
+  if(x>40) return 0;
+  if(x<-40) return 1;
+  return 1.0/(Math.exp(x)+1);
+}
+
+// Layout regions (in canvas coords = 2x CSS)
+const LEFT={x:70*DPR,y:36*DPR,w:260*DPR,h:360*DPR};
+const RIGHT={x:410*DPR,y:36*DPR,w:260*DPR,h:360*DPR};
+
+function eToY(e){
+  return LEFT.y+LEFT.h-(e/MAX_E)*LEFT.h;
+}
+function yToE(y){
+  return (LEFT.y+LEFT.h-y)/LEFT.h*MAX_E;
+}
+
+// Electron objects
+const electrons=[];
+let levelOcc=new Array(NUM_LEVELS).fill(0);
+{
+  let eid=0;
+  for(let i=0;i<NUM_LEVELS;i++){
+    if(levelEnergies[i]<E_F){
+      for(let s=0;s<MAX_OCC;s++){
+        electrons.push({
+          id:eid++,
+          level:i,
+          targetLevel:i,
+          slot:s,
+          targetSlot:s,
+          vy:eToY(levelEnergies[i]),
+          ty:eToY(levelEnergies[i]),
+          jitterPhase:Math.random()*Math.PI*2,
+          jitterSpeed:0.5+Math.random()*1.5
+        });
+        levelOcc[i]++;
+      }
+    }
+  }
+}
+
+function computeTargetOcc(T){
+  const fVals=levelEnergies.map(e=>fermiDirac(e,T));
+  const raw=fVals.map(f=>MAX_OCC*f);
+  const rawT=raw.reduce((a,b)=>a+b,0);
+  if(rawT<0.001) return new Array(NUM_LEVELS).fill(0);
+  const sc=TOTAL_ELECTRONS/rawT;
+  const scaled=raw.map(r=>Math.min(MAX_OCC,r*sc));
+  const fl=scaled.map(s=>Math.min(MAX_OCC,Math.floor(s)));
+  let rem=TOTAL_ELECTRONS-fl.reduce((a,b)=>a+b,0);
+  const fracs=scaled.map((s,i)=>({i,f:s-fl[i]})).filter(x=>fl[x.i]<MAX_OCC).sort((a,b)=>b.f-a.f);
+  for(let j=0;j<rem&&j<fracs.length;j++) fl[fracs[j].i]++;
+  return fl;
+}
+
+function reassign(T){
+  const target=computeTargetOcc(T);
+  const curOcc=new Array(NUM_LEVELS).fill(0);
+  electrons.forEach(e=>{curOcc[e.targetLevel]++;});
+  const toMove=[];
+  const needs=[];
+  for(let i=0;i<NUM_LEVELS;i++){
+    const diff=curOcc[i]-target[i];
+    if(diff>0){
+      const atLev=electrons.filter(e=>e.targetLevel===i);
+      atLev.sort((a,b)=>b.slot-a.slot);
+      for(let j=0;j<diff;j++) toMove.push(atLev[j]);
+    } else if(diff<0){
+      for(let j=0;j<-diff;j++) needs.push(i);
+    }
+  }
+  needs.sort((a,b)=>levelEnergies[a]-levelEnergies[b]);
+  toMove.sort((a,b)=>levelEnergies[b.targetLevel]-levelEnergies[a.targetLevel]);
+  for(let j=0;j<Math.min(toMove.length,needs.length);j++){
+    const lev=needs[j];
+    const existingAtLev=electrons.filter(e=>e.targetLevel===lev&&e!==toMove[j]);
+    toMove[j].targetLevel=lev;
+    toMove[j].targetSlot=existingAtLev.length;
+    toMove[j].ty=eToY(levelEnergies[lev]);
+  }
+  // Update slots for all
+  for(let i=0;i<NUM_LEVELS;i++){
+    const atLev=electrons.filter(e=>e.targetLevel===i);
+    atLev.forEach((e,idx)=>{e.targetSlot=idx; e.ty=eToY(levelEnergies[i]);});
+  }
+  levelOcc=target;
+}
+
+// State
+let temperature=0;
+let showActiveZone=true;
+let dimFrozen=false;
+let selectedElectron=null;
+let tooltipVisible=false;
+let time=0;
+
+// UI
+const tempSlider=document.getElementById('tempSlider');
+const tempVal=document.getElementById('tempVal');
+const togActive=document.getElementById('togActive');
+const togDim=document.getElementById('togDim');
+const statActive=document.getElementById('statActive');
+const statExcited=document.getElementById('statExcited');
+const tooltipEl=document.getElementById('tooltip');
+
+tempSlider.addEventListener('input',function(){
+  temperature=this.value/1000;
+  reassign(temperature);
+  updateUI();
+});
+togActive.addEventListener('change',function(){showActiveZone=this.checked;});
+togDim.addEventListener('change',function(){dimFrozen=this.checked;});
+
+function updateUI(){
+  const tStr=temperature<0.001?'0':(temperature*1000/1000).toFixed(3);
+  tempVal.innerHTML='T = '+tStr+' T<sub>F</sub>';
+  const pct=temperature<0.001?0:(temperature/E_F*100);
+  statActive.textContent=pct.toFixed(1)+'%';
+  const excCount=electrons.filter(e=>levelEnergies[e.targetLevel]>E_F).length;
+  statExcited.textContent=excCount+'/'+TOTAL_ELECTRONS;
+}
+
+// Click detection
+cv.addEventListener('click',function(evt){
+  const rect=cv.getBoundingClientRect();
+  const mx=(evt.clientX-rect.left)*DPR;
+  const my=(evt.clientY-rect.top)*DPR;
+  let closest=null, minD=30*DPR;
+  electrons.forEach(e=>{
+    const ex=electronX(e);
+    const ey=e.vy;
+    const d=Math.sqrt((mx-ex)**2+(my-ey)**2);
+    if(d<minD){minD=d;closest=e;}
+  });
+  if(closest){
+    selectedElectron=closest;
+    const energy=levelEnergies[closest.targetLevel];
+    const diff=energy-E_F;
+    const f=fermiDirac(energy,temperature);
+    const isActive=Math.abs(diff)<Math.max(2*temperature,0.05);
+    const aboveEF=energy>E_F;
+    let status='';
+    if(temperature<0.001) status='Frozen (T=0)';
+    else if(aboveEF) status='<span style="color:#34d399">Thermally excited</span>';
+    else if(isActive) status='<span style="color:#34d399">Thermally active</span>';
+    else status='<span style="color:#64748b">Frozen (deep in Fermi sea)</span>';
+    tooltipEl.innerHTML=
+      '<span class="tl">Energy:</span> <span class="tv">'+(energy/E_F).toFixed(3)+' E<sub>F</sub></span><br>'+
+      '<span class="tl">ε − E<sub>F</sub>:</span> <span class="tw">'+(diff>0?'+':'')+diff.toFixed(3)+' E<sub>F</sub></span><br>'+
+      '<span class="tl">f(ε):</span> '+f.toFixed(4)+'<br>'+
+      '<span class="tl">Status:</span> '+status;
+    tooltipEl.classList.add('visible');
+    const tx=evt.clientX+12;
+    const ty=evt.clientY-60;
+    tooltipEl.style.left=Math.min(tx,window.innerWidth-230)+'px';
+    tooltipEl.style.top=Math.max(ty,10)+'px';
+    tooltipVisible=true;
+  } else {
+    selectedElectron=null;
+    tooltipEl.classList.remove('visible');
+    tooltipVisible=false;
+  }
+});
+
+function electronX(e){
+  const cx=LEFT.x+LEFT.w*0.5;
+  const spacing=14*DPR;
+  if(MAX_OCC===2){
+    return cx+(e.targetSlot===0?-spacing:spacing);
+  }
+  return cx;
+}
+
+// Drawing
+function drawBackground(){
+  ctx.fillStyle='#0a0e17';
+  ctx.fillRect(0,0,W,H);
+}
+
+function drawGrid(){
+  ctx.strokeStyle='rgba(148,163,184,0.06)';
+  ctx.lineWidth=1;
+  for(let e=0;e<=MAX_E;e+=0.2){
+    const y=eToY(e);
+    ctx.beginPath();ctx.moveTo(LEFT.x,y);ctx.lineTo(LEFT.x+LEFT.w,y);ctx.stroke();
+  }
+}
+
+function drawActiveZoneBand(){
+  if(!showActiveZone||temperature<0.001) return;
+  const kBT=temperature;
+  const bandW=2*kBT;
+  const yTop=eToY(E_F+bandW);
+  const yBot=eToY(E_F-bandW);
+  // Left panel
+  const grad=ctx.createLinearGradient(0,yTop,0,yBot);
+  grad.addColorStop(0,'rgba(52,211,153,0)');
+  grad.addColorStop(0.15,'rgba(52,211,153,0.08)');
+  grad.addColorStop(0.5,'rgba(52,211,153,0.12)');
+  grad.addColorStop(0.85,'rgba(52,211,153,0.08)');
+  grad.addColorStop(1,'rgba(52,211,153,0)');
+  ctx.fillStyle=grad;
+  ctx.fillRect(LEFT.x-10*DPR,yTop,LEFT.w+20*DPR,yBot-yTop);
+  // Right panel
+  const grad2=ctx.createLinearGradient(0,yTop,0,yBot);
+  grad2.addColorStop(0,'rgba(52,211,153,0)');
+  grad2.addColorStop(0.15,'rgba(52,211,153,0.06)');
+  grad2.addColorStop(0.5,'rgba(52,211,153,0.09)');
+  grad2.addColorStop(0.85,'rgba(52,211,153,0.06)');
+  grad2.addColorStop(1,'rgba(52,211,153,0)');
+  ctx.fillStyle=grad2;
+  ctx.fillRect(RIGHT.x-10*DPR,yTop,RIGHT.w+20*DPR,yBot-yTop);
+  // Label
+  ctx.font=(10*DPR)+'px system-ui';
+  ctx.fillStyle='rgba(52,211,153,0.6)';
+  ctx.textAlign='left';
+  const labelY=(yTop+yBot)/2;
+  ctx.save();
+  ctx.translate(LEFT.x-6*DPR,labelY);
+  ctx.rotate(-Math.PI/2);
+  ctx.fillText('~2k_BT active zone',0,0);
+  ctx.restore();
+}
+
+function drawEFLine(){
+  const y=eToY(E_F);
+  ctx.save();
+  ctx.setLineDash([8*DPR,6*DPR]);
+  ctx.strokeStyle='#d4a853';
+  ctx.lineWidth=2*DPR;
+  ctx.globalAlpha=0.7;
+  // Left panel
+  ctx.beginPath();ctx.moveTo(LEFT.x-8*DPR,y);ctx.lineTo(LEFT.x+LEFT.w+8*DPR,y);ctx.stroke();
+  // Right panel
+  ctx.beginPath();ctx.moveTo(RIGHT.x-8*DPR,y);ctx.lineTo(RIGHT.x+RIGHT.w+8*DPR,y);ctx.stroke();
+  ctx.restore();
+  // Label
+  ctx.font='bold '+(11*DPR)+'px system-ui';
+  ctx.fillStyle='#d4a853';
+  ctx.textAlign='right';
+  ctx.fillText('E',LEFT.x-14*DPR,y+2*DPR);
+  ctx.font=(8*DPR)+'px system-ui';
+  ctx.fillText('F',LEFT.x-4*DPR,y+6*DPR);
+}
+
+function drawEnergyLevels(){
+  const cx=LEFT.x+LEFT.w*0.5;
+  const levelW=80*DPR;
+  for(let i=0;i<NUM_LEVELS;i++){
+    const y=eToY(levelEnergies[i]);
+    const occ=levelOcc[i];
+    const isNearEF=Math.abs(levelEnergies[i]-E_F)<(temperature>0.001?2*temperature:0.05);
+    ctx.strokeStyle=occ>0?(isNearEF&&showActiveZone?'rgba(52,211,153,0.3)':'rgba(148,163,184,0.15)'):'rgba(148,163,184,0.08)';
+    ctx.lineWidth=1.5*DPR;
+    ctx.beginPath();
+    ctx.moveTo(cx-levelW/2,y);
+    ctx.lineTo(cx+levelW/2,y);
+    ctx.stroke();
+  }
+}
+
+function drawElectrons(){
+  const r=7*DPR;
+  electrons.forEach(e=>{
+    const ex=electronX(e);
+    const ey=e.vy;
+    const energy=levelEnergies[e.targetLevel];
+    const aboveEF=energy>E_F;
+    const kBT=Math.max(temperature,0.001);
+    const dist=Math.abs(energy-E_F);
+    const isActive=dist<2*kBT&&temperature>0.001;
+    // Jitter for active electrons
+    let jx=0,jy=0;
+    if(isActive&&temperature>0.001){
+      const amp=Math.min(dist<kBT?4:2,4)*DPR*Math.min(temperature*15,1);
+      jx=Math.sin(time*e.jitterSpeed+e.jitterPhase)*amp;
+      jy=Math.cos(time*e.jitterSpeed*1.3+e.jitterPhase*0.7)*amp*0.6;
+    }
+    let alpha=1;
+    if(dimFrozen&&!isActive&&!aboveEF) alpha=0.2;
+    // Color
+    let color;
+    if(aboveEF) color='rgba(52,211,153,'+alpha+')';
+    else if(isActive&&temperature>0.001) color='rgba(96,165,250,'+alpha+')';
+    else color='rgba(100,116,139,'+alpha+')';
+    // Glow for excited
+    if(aboveEF&&temperature>0.001){
+      ctx.save();
+      ctx.shadowColor='rgba(52,211,153,0.5)';
+      ctx.shadowBlur=12*DPR;
+      ctx.beginPath();
+      ctx.arc(ex+jx,ey+jy,r,0,Math.PI*2);
+      ctx.fillStyle=color;
+      ctx.fill();
+      ctx.restore();
+    } else {
+      ctx.beginPath();
+      ctx.arc(ex+jx,ey+jy,r,0,Math.PI*2);
+      ctx.fillStyle=color;
+      ctx.fill();
+    }
+    // Selection ring
+    if(selectedElectron===e){
+      ctx.beginPath();
+      ctx.arc(ex+jx,ey+jy,r+4*DPR,0,Math.PI*2);
+      ctx.strokeStyle='#d4a853';
+      ctx.lineWidth=2*DPR;
+      ctx.stroke();
+    }
+    // Spin arrow
+    ctx.fillStyle=aboveEF?'rgba(10,14,23,0.8)':'rgba(226,232,240,0.5)';
+    ctx.font=(9*DPR)+'px system-ui';
+    ctx.textAlign='center';
+    ctx.textBaseline='middle';
+    ctx.fillText(e.targetSlot===0?'↑':'↓',ex+jx,ey+jy+1);
+  });
+}
+
+function drawHoles(){
+  if(temperature<0.001) return;
+  const cx=LEFT.x+LEFT.w*0.5;
+  const spacing=14*DPR;
+  const r=7*DPR;
+  for(let i=0;i<NUM_LEVELS;i++){
+    if(levelEnergies[i]<E_F){
+      const occ=levelOcc[i];
+      if(occ<MAX_OCC){
+        for(let s=occ;s<MAX_OCC;s++){
+          const ex=cx+(s===0?-spacing:spacing);
+          const ey=eToY(levelEnergies[i]);
+          ctx.beginPath();
+          ctx.arc(ex,ey,r,0,Math.PI*2);
+          ctx.strokeStyle='rgba(52,211,153,0.3)';
+          ctx.lineWidth=1.5*DPR;
+          ctx.setLineDash([3*DPR,3*DPR]);
+          ctx.stroke();
+          ctx.setLineDash([]);
+        }
+      }
+    }
+  }
+}
+
+function drawEnergyAxis(){
+  ctx.strokeStyle='rgba(148,163,184,0.3)';
+  ctx.lineWidth=1.5*DPR;
+  ctx.beginPath();
+  ctx.moveTo(LEFT.x-2*DPR,LEFT.y);
+  ctx.lineTo(LEFT.x-2*DPR,LEFT.y+LEFT.h);
+  ctx.stroke();
+  // Ticks
+  ctx.font=(9*DPR)+'px system-ui';
+  ctx.fillStyle='#94a3b8';
+  ctx.textAlign='right';
+  ctx.textBaseline='middle';
+  for(let e=0;e<=1.4;e+=0.2){
+    const y=eToY(e);
+    ctx.beginPath();
+    ctx.moveTo(LEFT.x-2*DPR,y);
+    ctx.lineTo(LEFT.x-8*DPR,y);
+    ctx.stroke();
+    ctx.fillText(e.toFixed(1),LEFT.x-12*DPR,y);
+  }
+  // Axis label
+  ctx.save();
+  ctx.translate(18*DPR,(LEFT.y+LEFT.h/2));
+  ctx.rotate(-Math.PI/2);
+  ctx.font=(10*DPR)+'px system-ui';
+  ctx.fillStyle='#94a3b8';
+  ctx.textAlign='center';
+  ctx.fillText('ε / E_F',0,0);
+  ctx.restore();
+  // Panel title
+  ctx.font=(11*DPR)+'px system-ui';
+  ctx.fillStyle='#e2e8f0';
+  ctx.textAlign='center';
+  ctx.fillText('Energy Levels',LEFT.x+LEFT.w/2,LEFT.y-10*DPR);
+}
+
+function drawFermiDiracCurve(){
+  const px=RIGHT.x;
+  const pw=RIGHT.w;
+  const py=RIGHT.y;
+  const ph=RIGHT.h;
+  // Axes
+  ctx.strokeStyle='rgba(148,163,184,0.3)';
+  ctx.lineWidth=1.5*DPR;
+  // Vertical axis (energy)
+  ctx.beginPath();
+  ctx.moveTo(px,py);
+  ctx.lineTo(px,py+ph);
+  ctx.stroke();
+  // Horizontal axis (f)
+  ctx.beginPath();
+  ctx.moveTo(px,py+ph);
+  ctx.lineTo(px+pw,py+ph);
+  ctx.stroke();
+  // f axis ticks
+  ctx.font=(9*DPR)+'px system-ui';
+  ctx.fillStyle='#94a3b8';
+  ctx.textAlign='center';
+  ctx.textBaseline='top';
+  for(let f=0;f<=1.0;f+=0.5){
+    const x=px+f*pw*0.9;
+    ctx.beginPath();
+    ctx.moveTo(x,py+ph);
+    ctx.lineTo(x,py+ph+5*DPR);
+    ctx.stroke();
+    ctx.fillText(f.toFixed(1),x,py+ph+7*DPR);
+  }
+  // f axis label
+  ctx.font=(10*DPR)+'px system-ui';
+  ctx.fillText('f(ε)',px+pw*0.45,py+ph+20*DPR);
+  // Energy ticks on right axis
+  ctx.textAlign='left';
+  ctx.textBaseline='middle';
+  // Panel title
+  ctx.font=(11*DPR)+'px system-ui';
+  ctx.fillStyle='#e2e8f0';
+  ctx.textAlign='center';
+  ctx.fillText('Fermi-Dirac Distribution',RIGHT.x+RIGHT.w/2,RIGHT.y-10*DPR);
+  // Draw T=0 curve (faint reference)
+  if(temperature>0.002){
+    ctx.beginPath();
+    ctx.strokeStyle='rgba(148,163,184,0.15)';
+    ctx.lineWidth=1.5*DPR;
+    for(let i=0;i<=200;i++){
+      const e_val=(i/200)*MAX_E;
+      const f=fermiDirac(e_val,0);
+      const x=px+f*pw*0.9;
+      const y=eToY(e_val);
+      if(i===0) ctx.moveTo(x,y); else ctx.lineTo(x,y);
+    }
+    ctx.stroke();
+  }
+  // Draw current f(ε) curve
+  ctx.beginPath();
+  ctx.strokeStyle='#60a5fa';
+  ctx.lineWidth=2.5*DPR;
+  for(let i=0;i<=300;i++){
+    const e_val=(i/300)*MAX_E;
+    const f=fermiDirac(e_val,temperature);
+    const x=px+f*pw*0.9;
+    const y=eToY(e_val);
+    if(i===0) ctx.moveTo(x,y); else ctx.lineTo(x,y);
+  }
+  ctx.stroke();
+  // Shaded area under curve
+  ctx.beginPath();
+  for(let i=0;i<=300;i++){
+    const e_val=(i/300)*MAX_E;
+    const f=fermiDirac(e_val,temperature);
+    const x=px+f*pw*0.9;
+    const y=eToY(e_val);
+    if(i===0) ctx.moveTo(x,y); else ctx.lineTo(x,y);
+  }
+  ctx.lineTo(px,eToY(MAX_E));
+  ctx.lineTo(px,eToY(0));
+  ctx.closePath();
+  ctx.fillStyle='rgba(96,165,250,0.06)';
+  ctx.fill();
+  // Mark f=0.5 at E_F
+  const efY=eToY(E_F);
+  const halfX=px+0.5*pw*0.9;
+  ctx.beginPath();
+  ctx.arc(halfX,efY,4*DPR,0,Math.PI*2);
+  ctx.fillStyle='#d4a853';
+  ctx.fill();
+  ctx.font=(9*DPR)+'px system-ui';
+  ctx.fillStyle='#d4a853';
+  ctx.textAlign='left';
+  ctx.textBaseline='bottom';
+  ctx.fillText('f = ½',halfX+8*DPR,efY-2*DPR);
+  // Draw connecting dots for each level
+  for(let i=0;i<NUM_LEVELS;i++){
+    const e_val=levelEnergies[i];
+    const f=fermiDirac(e_val,temperature);
+    const x=px+f*pw*0.9;
+    const y=eToY(e_val);
+    ctx.beginPath();
+    ctx.arc(x,y,2.5*DPR,0,Math.PI*2);
+    ctx.fillStyle=f>0.5?'rgba(96,165,250,0.5)':'rgba(52,211,153,0.5)';
+    ctx.fill();
+  }
+  // Temperature label on curve
+  if(temperature>0.002){
+    const labelE=E_F+3*temperature;
+    const labelF=fermiDirac(labelE,temperature);
+    const lx=px+labelF*pw*0.9+12*DPR;
+    const ly=eToY(labelE);
+    ctx.font=(9*DPR)+'px system-ui';
+    ctx.fillStyle='#60a5fa';
+    ctx.textAlign='left';
+    ctx.textBaseline='middle';
+    ctx.fillText('T='+(temperature*1000/1000).toFixed(3)+'T_F',lx,ly);
+  }
+}
+
+function drawLabels(){
+  // Legend for electron types
+  const lx=LEFT.x+10*DPR;
+  const ly=LEFT.y+LEFT.h-20*DPR;
+  ctx.font=(9*DPR)+'px system-ui';
+  // Frozen
+  ctx.beginPath();ctx.arc(lx,ly,4*DPR,0,Math.PI*2);
+  ctx.fillStyle='#64748b';ctx.fill();
+  ctx.fillStyle='#94a3b8';ctx.textAlign='left';ctx.textBaseline='middle';
+  ctx.fillText('Frozen',lx+10*DPR,ly);
+  // Active
+  ctx.beginPath();ctx.arc(lx+70*DPR,ly,4*DPR,0,Math.PI*2);
+  ctx.fillStyle='#60a5fa';ctx.fill();
+  ctx.fillStyle='#94a3b8';
+  ctx.fillText('Active',lx+80*DPR,ly);
+  // Excited
+  ctx.beginPath();ctx.arc(lx+140*DPR,ly,4*DPR,0,Math.PI*2);
+  ctx.fillStyle='#34d399';ctx.fill();
+  ctx.fillStyle='#94a3b8';
+  ctx.fillText('Excited',lx+150*DPR,ly);
+}
+
+function drawDivider(){
+  ctx.strokeStyle='rgba(148,163,184,0.08)';
+  ctx.lineWidth=1;
+  const mx=(LEFT.x+LEFT.w+RIGHT.x)/2;
+  ctx.beginPath();ctx.moveTo(mx,LEFT.y);ctx.lineTo(mx,LEFT.y+LEFT.h);ctx.stroke();
+}
+
+// Animation
+function update(dt){
+  time+=dt;
+  electrons.forEach(e=>{
+    const diff=e.ty-e.vy;
+    e.vy+=diff*Math.min(dt*6,0.3);
+  });
+}
+
+function render(){
+  drawBackground();
+  drawGrid();
+  drawActiveZoneBand();
+  drawDivider();
+  drawEnergyLevels();
+  drawHoles();
+  drawElectrons();
+  drawEFLine();
+  drawEnergyAxis();
+  drawFermiDiracCurve();
+  drawLabels();
+}
+
+let lastTime=performance.now();
+function loop(now){
+  const dt=Math.min((now-lastTime)/1000,0.05);
+  lastTime=now;
+  update(dt);
+  render();
+  requestAnimationFrame(loop);
+}
+
+updateUI();
+reassign(0);
+requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>

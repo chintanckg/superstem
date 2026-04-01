@@ -1,0 +1,488 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Electronic Heat Capacity: Quantum vs Classical</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{background:#0a0e17;color:#e2e8f0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;display:flex;justify-content:center;align-items:flex-start;min-height:100vh;padding:16px 8px}
+#container{max-width:720px;width:100%}
+.header{text-align:center;margin-bottom:12px}
+.header h1{font-size:17px;font-weight:600;color:#e2e8f0;margin-bottom:3px;letter-spacing:-0.2px}
+.header p{font-size:11.5px;color:#94a3b8}
+.header p sub{font-size:9px}
+#mainCanvas{width:100%;border-radius:8px;display:block;background:#0a0e17}
+.stats-row{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:10px}
+.stat-card{background:rgba(30,41,59,0.55);border:1px solid rgba(148,163,184,0.1);border-radius:6px;padding:7px 6px 6px;text-align:center}
+.stat-label{font-size:9.5px;color:#94a3b8;text-transform:uppercase;letter-spacing:0.4px}
+.stat-value{font-size:15px;font-weight:600;margin-top:1px;font-variant-numeric:tabular-nums}
+.stat-unit{font-size:9px;color:#64748b;margin-top:1px}
+.controls{margin-top:10px;background:rgba(30,41,59,0.55);border:1px solid rgba(148,163,184,0.1);border-radius:8px;padding:10px 14px}
+.control-row{display:flex;align-items:center;gap:10px;margin-bottom:8px}
+.control-row:last-child{margin-bottom:0}
+.control-label{font-size:11px;color:#94a3b8;min-width:72px;flex-shrink:0}
+input[type=range]{flex:1;-webkit-appearance:none;height:4px;background:#1e293b;border-radius:2px;outline:none}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:14px;height:14px;background:#34d399;border-radius:50%;cursor:pointer;border:2px solid #0a0e17}
+input[type=range]::-moz-range-thumb{width:14px;height:14px;background:#34d399;border-radius:50%;cursor:pointer;border:2px solid #0a0e17}
+.control-value{font-size:11.5px;font-weight:500;min-width:52px;text-align:right;color:#e2e8f0;font-variant-numeric:tabular-nums}
+select{background:#1e293b;color:#e2e8f0;border:1px solid rgba(148,163,184,0.2);border-radius:4px;padding:4px 8px;font-size:11.5px;outline:none;cursor:pointer;font-family:inherit}
+.toggle-row{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.toggle-btn{display:flex;align-items:center;gap:5px;background:rgba(30,41,59,0.8);border:1px solid rgba(148,163,184,0.13);border-radius:4px;padding:3px 9px;font-size:10.5px;color:#64748b;cursor:pointer;transition:all .2s;user-select:none}
+.toggle-btn.active{border-color:rgba(148,163,184,0.25);color:#cbd5e1;background:rgba(51,65,85,0.5)}
+.toggle-dot{width:7px;height:7px;border-radius:50%}
+.btn{background:rgba(52,211,153,0.12);border:1px solid rgba(52,211,153,0.25);color:#34d399;border-radius:4px;padding:3px 10px;font-size:10.5px;cursor:pointer;transition:all .2s;font-family:inherit}
+.btn:hover{background:rgba(52,211,153,0.22)}
+.btn.active{background:rgba(52,211,153,0.25);border-color:rgba(52,211,153,0.5)}
+.gamma-val{font-size:11px;color:#34d399;font-weight:500;font-variant-numeric:tabular-nums}
+</style>
+</head>
+<body>
+<div id="container">
+<div class="header">
+<h1>Electronic Heat Capacity: Quantum vs Classical</h1>
+<p>Sommerfeld theory <em>C</em> = γ<em>T</em> &nbsp;versus&nbsp; classical equipartition <em>C</em> = <sup>3</sup>⁄<sub>2</sub> <em>Nk</em><sub>B</sub></p>
+</div>
+<canvas id="mainCanvas"></canvas>
+<div class="stats-row">
+<div class="stat-card"><div class="stat-label">C Classical</div><div class="stat-value" id="statClassical" style="color:#f472b6">12,471</div><div class="stat-unit">mJ·mol⁻¹·K⁻¹</div></div>
+<div class="stat-card"><div class="stat-label">C Quantum</div><div class="stat-value" id="statQuantum" style="color:#34d399">—</div><div class="stat-unit">mJ·mol⁻¹·K⁻¹</div></div>
+<div class="stat-card"><div class="stat-label">Ratio C<sub>cl</sub>/C<sub>q</sub></div><div class="stat-value" id="statRatio" style="color:#d4a853">—</div><div class="stat-unit">×</div></div>
+<div class="stat-card"><div class="stat-label">Active Fraction</div><div class="stat-value" id="statActive" style="color:#60a5fa">—</div><div class="stat-unit">% of electrons</div></div>
+</div>
+<div class="controls">
+<div class="control-row">
+<span class="control-label">Temperature</span>
+<input type="range" id="tempSlider" min="5" max="500" value="300" step="1">
+<span class="control-value" id="tempValue">300 K</span>
+</div>
+<div class="control-row">
+<span class="control-label">Material</span>
+<select id="materialSelect"><option value="Copper">Copper (Cu)</option><option value="Aluminum">Aluminum (Al)</option><option value="Gold">Gold (Au)</option><option value="Silver">Silver (Ag)</option><option value="Sodium">Sodium (Na)</option><option value="Potassium">Potassium (K)</option></select>
+<span style="font-size:11px;color:#64748b;margin-left:4px">E<sub>F</sub></span>
+<span class="control-value" id="efValue" style="color:#d4a853">7.00 eV</span>
+<span style="font-size:11px;color:#64748b;margin-left:4px">γ</span>
+<span class="gamma-val" id="gammaValue">0.695</span>
+</div>
+<div class="control-row">
+<span class="control-label">Display</span>
+<div class="toggle-row">
+<div class="toggle-btn active" id="togClassical" onclick="toggleOpt('showClassical',this)"><span class="toggle-dot" style="background:#f472b6"></span>Classical</div>
+<div class="toggle-btn active" id="togQuantum" onclick="toggleOpt('showQuantum',this)"><span class="toggle-dot" style="background:#34d399"></span>Quantum</div>
+<div class="toggle-btn active" id="togData" onclick="toggleOpt('showExpData',this)"><span class="toggle-dot" style="background:#d4a853"></span>Exp. Data</div>
+<div class="toggle-btn active" id="togDiff" onclick="toggleOpt('showDifference',this)"><span class="toggle-dot" style="background:rgba(244,114,182,0.5)"></span>Shading</div>
+<button class="btn" id="btnZoom" onclick="toggleZoom()">⊕ Zoom Quantum</button>
+<button class="btn" id="btnSweep" onclick="toggleSweep()">▶ Auto Sweep</button>
+</div>
+</div>
+</div>
+</div>
+<script>
+(function(){
+const canvas=document.getElementById('mainCanvas');
+const ctx=canvas.getContext('2d');
+
+const R_GAS=8.314;
+const kB_eV=8.617e-5;
+const C_CLASSICAL=1.5*R_GAS*1000;
+const T_MAX=500;
+
+const materials={
+  Copper:{EF:7.00,gamma:0.695,symbol:'Cu',z:29},
+  Aluminum:{EF:11.7,gamma:1.35,symbol:'Al',z:13},
+  Gold:{EF:5.53,gamma:0.729,symbol:'Au',z:79},
+  Silver:{EF:5.49,gamma:0.646,symbol:'Ag',z:47},
+  Sodium:{EF:3.24,gamma:1.38,symbol:'Na',z:11},
+  Potassium:{EF:2.12,gamma:2.08,symbol:'K',z:19}
+};
+
+function srand(s){let x=Math.sin(s*127.1+311.7)*43758.5453;return x-Math.floor(x)}
+
+function genExpData(gamma,seed){
+  const pts=[];
+  const ts=[12,28,45,65,90,118,150,190,230,272,315,365,420,480];
+  ts.forEach((T,i)=>{
+    const n=(srand(seed+i*17.3)-0.5)*0.07;
+    pts.push({T,C:gamma*T*(1+n)});
+  });
+  return pts;
+}
+
+const expData={};
+Object.keys(materials).forEach((n,i)=>{expData[n]=genExpData(materials[n].gamma,i*100+42)});
+
+const S={
+  temperature:300,displayTemp:300,
+  material:'Copper',
+  showClassical:true,showQuantum:true,showExpData:true,showDifference:true,
+  zoomed:false,autoSweep:false,
+  time:0,yMax:C_CLASSICAL*1.15,targetYMax:C_CLASSICAL*1.15
+};
+
+const dpr=window.devicePixelRatio||1;
+let W,H;
+const mg={left:68,right:130,top:32,bottom:42};
+let pW,pH;
+
+function roundRect(x,y,w,h,r){
+  ctx.beginPath();
+  ctx.moveTo(x+r,y);ctx.lineTo(x+w-r,y);
+  ctx.quadraticCurveTo(x+w,y,x+w,y+r);
+  ctx.lineTo(x+w,y+h-r);
+  ctx.quadraticCurveTo(x+w,y+h,x+w-r,y+h);
+  ctx.lineTo(x+r,y+h);
+  ctx.quadraticCurveTo(x,y+h,x,y+h-r);
+  ctx.lineTo(x,y+r);
+  ctx.quadraticCurveTo(x,y,x+r,y);
+  ctx.closePath();
+}
+
+function resize(){
+  const c=document.getElementById('container');
+  W=c.clientWidth;H=Math.round(W*9/16);
+  H=Math.max(H,320);H=Math.min(H,440);
+  canvas.width=W*dpr;canvas.height=H*dpr;
+  canvas.style.width=W+'px';canvas.style.height=H+'px';
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  pW=W-mg.left-mg.right;pH=H-mg.top-mg.bottom;
+}
+
+function tx(T){return mg.left+(T/T_MAX)*pW}
+function ty(C){return mg.top+pH-(C/S.yMax)*pH}
+
+function yStep(){
+  const y=S.yMax;
+  if(y>10000)return 2000;if(y>5000)return 1000;if(y>2000)return 500;
+  if(y>1000)return 200;if(y>400)return 100;if(y>150)return 50;return 20;
+}
+
+function drawBg(){
+  ctx.fillStyle='#0a0e17';ctx.fillRect(0,0,W,H);
+  ctx.fillStyle='#0c1120';ctx.fillRect(mg.left,mg.top,pW,pH);
+}
+
+function drawGrid(){
+  ctx.strokeStyle='rgba(148,163,184,0.07)';ctx.lineWidth=1;
+  for(let T=100;T<=T_MAX;T+=100){const x=tx(T);ctx.beginPath();ctx.moveTo(x,mg.top);ctx.lineTo(x,mg.top+pH);ctx.stroke()}
+  const ys=yStep();
+  for(let C=ys;C<S.yMax;C+=ys){const y=ty(C);if(y>mg.top&&y<mg.top+pH){ctx.beginPath();ctx.moveTo(mg.left,y);ctx.lineTo(mg.left+pW,y);ctx.stroke()}}
+}
+
+function drawAxes(){
+  ctx.strokeStyle='#475569';ctx.lineWidth=1.5;
+  ctx.beginPath();ctx.moveTo(mg.left,mg.top+pH);ctx.lineTo(mg.left+pW,mg.top+pH);ctx.stroke();
+  ctx.beginPath();ctx.moveTo(mg.left,mg.top);ctx.lineTo(mg.left,mg.top+pH);ctx.stroke();
+  ctx.fillStyle='#94a3b8';ctx.font='10px -apple-system,sans-serif';ctx.textAlign='center';
+  for(let T=0;T<=T_MAX;T+=100){ctx.fillText(T,tx(T),mg.top+pH+15)}
+  ctx.font='10.5px -apple-system,sans-serif';
+  ctx.fillText('Temperature T (K)',mg.left+pW/2,mg.top+pH+34);
+  ctx.textAlign='right';ctx.font='9.5px -apple-system,sans-serif';
+  const ys=yStep();
+  for(let C=0;C<=S.yMax*1.01;C+=ys){
+    const y=ty(C);if(y>=mg.top-2&&y<=mg.top+pH+2){
+      let lbl;if(S.yMax>3000)lbl=(C/1000).toFixed(C===0?0:1)+'k';else lbl=C.toFixed(0);
+      ctx.fillText(lbl,mg.left-6,y+3.5);
+    }
+  }
+  ctx.save();ctx.translate(13,mg.top+pH/2);ctx.rotate(-Math.PI/2);
+  ctx.textAlign='center';ctx.font='10.5px -apple-system,sans-serif';
+  ctx.fillText('C_V  (mJ·mol⁻¹·K⁻¹)',0,0);ctx.restore();
+}
+
+function drawDiff(){
+  if(!S.showDifference||!S.showClassical||!S.showQuantum)return;
+  const mat=materials[S.material];
+  const pulse=0.65+0.35*Math.sin(S.time*1.2);
+  ctx.save();ctx.beginPath();ctx.rect(mg.left,mg.top,pW,pH);ctx.clip();
+  const mT=Math.min(S.displayTemp,T_MAX);
+  if(mT>2){
+    ctx.beginPath();
+    ctx.moveTo(tx(0),ty(0));
+    for(let i=0;i<=60;i++){const T=i/60*mT;ctx.lineTo(tx(T),ty(mat.gamma*T))}
+    const clY=Math.min(C_CLASSICAL,S.yMax);
+    ctx.lineTo(tx(mT),ty(clY));
+    ctx.lineTo(tx(0),ty(clY));
+    ctx.closePath();
+    ctx.fillStyle='rgba(244,114,182,'+(0.06*pulse).toFixed(3)+')';
+    ctx.fill();
+    // Animated stripes
+    ctx.strokeStyle='rgba(244,114,182,'+(0.04*pulse).toFixed(3)+')';
+    ctx.lineWidth=1;
+    const off=(S.time*20)%20;
+    for(let d=-H;d<W+H;d+=20){
+      ctx.beginPath();ctx.moveTo(mg.left+d+off,mg.top);ctx.lineTo(mg.left+d+off-pH,mg.top+pH);ctx.stroke();
+    }
+  }
+  ctx.restore();
+}
+
+function drawClassical(){
+  if(!S.showClassical)return;
+  ctx.save();ctx.beginPath();ctx.rect(mg.left,mg.top,pW,pH);ctx.clip();
+  const y=ty(C_CLASSICAL);
+  if(y>=mg.top-20&&y<=mg.top+pH+20){
+    ctx.strokeStyle='#f472b6';ctx.lineWidth=2.5;ctx.setLineDash([8,5]);
+    ctx.beginPath();ctx.moveTo(mg.left,y);ctx.lineTo(mg.left+pW,y);ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle='#f472b6';ctx.font='10px -apple-system,sans-serif';ctx.textAlign='left';
+    ctx.fillText('Classical: C = ³⁄₂ Nk_B = '+C_CLASSICAL.toFixed(0)+' mJ/(mol·K)',mg.left+6,y-8);
+  } else if(y<mg.top){
+    ctx.setLineDash([]);
+    ctx.fillStyle='rgba(244,114,182,0.7)';ctx.font='10px -apple-system,sans-serif';ctx.textAlign='left';
+    const arrowY=mg.top+14;
+    ctx.fillText('↑ Classical: '+C_CLASSICAL.toFixed(0)+' mJ/(mol·K)',mg.left+6,arrowY);
+    ctx.strokeStyle='rgba(244,114,182,0.3)';ctx.lineWidth=1;ctx.setLineDash([4,4]);
+    ctx.beginPath();ctx.moveTo(mg.left+3,arrowY+4);ctx.lineTo(mg.left+3,mg.top+2);ctx.stroke();
+    ctx.setLineDash([]);
+  }
+  ctx.restore();
+}
+
+function drawQuantum(){
+  if(!S.showQuantum)return;
+  const mat=materials[S.material];
+  ctx.save();ctx.beginPath();ctx.rect(mg.left,mg.top,pW,pH);ctx.clip();
+  ctx.strokeStyle='#34d399';ctx.lineWidth=2.5;
+  ctx.beginPath();ctx.moveTo(tx(0),ty(0));
+  for(let T=2;T<=T_MAX;T+=2)ctx.lineTo(tx(T),ty(mat.gamma*T));
+  ctx.stroke();
+  // Glow
+  ctx.strokeStyle='rgba(52,211,153,0.15)';ctx.lineWidth=6;
+  ctx.beginPath();ctx.moveTo(tx(0),ty(0));
+  for(let T=2;T<=T_MAX;T+=2)ctx.lineTo(tx(T),ty(mat.gamma*T));
+  ctx.stroke();
+  // Label
+  const lt=T_MAX*0.65;const lc=mat.gamma*lt;const lx=tx(lt);const ly=ty(lc);
+  if(ly>mg.top+12&&ly<mg.top+pH-8){
+    ctx.fillStyle='#34d399';ctx.font='10px -apple-system,sans-serif';ctx.textAlign='left';
+    ctx.fillText('Quantum: C = γT  (γ='+mat.gamma.toFixed(3)+')',lx+8,ly-8);
+  }
+  ctx.restore();
+}
+
+function drawExp(){
+  if(!S.showExpData)return;
+  const data=expData[S.material];const mat=materials[S.material];
+  ctx.save();ctx.beginPath();ctx.rect(mg.left,mg.top,pW,pH);ctx.clip();
+  data.forEach(pt=>{
+    if(pt.T>T_MAX)return;
+    const x=tx(pt.T),y=ty(pt.C);
+    if(y<mg.top-5||y>mg.top+pH+5)return;
+    // Error bars in zoomed mode
+    if(S.zoomed){
+      const err=mat.gamma*pt.T*0.035;
+      const yt=ty(pt.C+err),yb=ty(pt.C-err);
+      ctx.strokeStyle='rgba(212,168,83,0.35)';ctx.lineWidth=1;
+      ctx.beginPath();ctx.moveTo(x,yt);ctx.lineTo(x,yb);ctx.stroke();
+      ctx.beginPath();ctx.moveTo(x-2.5,yt);ctx.lineTo(x+2.5,yt);ctx.stroke();
+      ctx.beginPath();ctx.moveTo(x-2.5,yb);ctx.lineTo(x+2.5,yb);ctx.stroke();
+    }
+    ctx.beginPath();ctx.arc(x,y,S.zoomed?3.5:3,0,Math.PI*2);
+    ctx.fillStyle='#d4a853';ctx.fill();
+    ctx.strokeStyle='rgba(212,168,83,0.4)';ctx.lineWidth=1;ctx.stroke();
+  });
+  ctx.restore();
+}
+
+function drawIndicator(){
+  const T=S.displayTemp;const mat=materials[S.material];
+  const x=tx(T);
+  if(x<mg.left||x>mg.left+pW)return;
+  ctx.save();ctx.beginPath();ctx.rect(mg.left,mg.top,pW,pH);ctx.clip();
+  // Vertical line
+  ctx.strokeStyle='rgba(226,232,240,0.15)';ctx.lineWidth=1;ctx.setLineDash([3,3]);
+  ctx.beginPath();ctx.moveTo(x,mg.top);ctx.lineTo(x,mg.top+pH);ctx.stroke();ctx.setLineDash([]);
+  const pulse=0.5+0.5*Math.sin(S.time*4);
+  // Quantum dot
+  if(S.showQuantum){
+    const yQ=ty(mat.gamma*T);
+    if(yQ>=mg.top&&yQ<=mg.top+pH){
+      ctx.beginPath();ctx.arc(x,yQ,5+pulse*3,0,Math.PI*2);
+      ctx.fillStyle='rgba(52,211,153,'+(0.15+pulse*0.15).toFixed(2)+')';ctx.fill();
+      ctx.beginPath();ctx.arc(x,yQ,4,0,Math.PI*2);
+      ctx.fillStyle='#34d399';ctx.fill();
+      ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(x-1,yQ-1,1.2,0,Math.PI*2);ctx.fill();
+    }
+  }
+  // Classical dot
+  if(S.showClassical){
+    const yC=ty(C_CLASSICAL);
+    if(yC>=mg.top&&yC<=mg.top+pH){
+      ctx.beginPath();ctx.arc(x,yC,5+pulse*3,0,Math.PI*2);
+      ctx.fillStyle='rgba(244,114,182,'+(0.15+pulse*0.15).toFixed(2)+')';ctx.fill();
+      ctx.beginPath();ctx.arc(x,yC,4,0,Math.PI*2);
+      ctx.fillStyle='#f472b6';ctx.fill();
+      ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(x-1,yC-1,1.2,0,Math.PI*2);ctx.fill();
+    }
+  }
+  ctx.restore();
+}
+
+function drawThermometer(){
+  const mat=materials[S.material];
+  const T=S.displayTemp;
+  const TF=mat.EF/kB_eV;
+  const frac=T/TF;
+  
+  const cx=mg.left+pW+35;
+  const tw=30;
+  const tTop=mg.top+28;
+  const tH=pH-75;
+  const bx=cx-tw/2;
+  
+  // Title
+  ctx.fillStyle='#94a3b8';ctx.font='9.5px -apple-system,sans-serif';ctx.textAlign='center';
+  ctx.fillText('Thermally',cx,tTop-18);
+  ctx.fillText('Active e⁻',cx,tTop-7);
+  
+  // Body
+  roundRect(bx,tTop,tw,tH,tw/2);
+  ctx.fillStyle='#151d2e';ctx.fill();
+  ctx.strokeStyle='rgba(148,163,184,0.18)';ctx.lineWidth=1;ctx.stroke();
+  
+  // Inactive markers
+  ctx.strokeStyle='rgba(148,163,184,0.08)';ctx.lineWidth=1;
+  for(let f=0.1;f<1;f+=0.1){
+    const y=tTop+tH*(1-f);
+    ctx.beginPath();ctx.moveTo(bx+4,y);ctx.lineTo(bx+tw-4,y);ctx.stroke();
+  }
+  
+  // Fill - use sqrt scaling for visibility
+  const visFrac=Math.min(Math.pow(frac,0.4)*2.5,1);
+  const fillH=tH*visFrac;
+  
+  ctx.save();
+  roundRect(bx+2,tTop+2,tw-4,tH-4,(tw-4)/2);
+  ctx.clip();
+  
+  const grad=ctx.createLinearGradient(0,tTop+tH-fillH,0,tTop+tH);
+  grad.addColorStop(0,'rgba(96,165,250,0.7)');
+  grad.addColorStop(0.5,'rgba(52,211,153,0.5)');
+  grad.addColorStop(1,'rgba(52,211,153,0.3)');
+  ctx.fillStyle=grad;
+  ctx.fillRect(bx+2,tTop+tH-fillH,tw-4,fillH);
+  
+  // Animated electrons
+  for(let i=0;i<10;i++){
+    const spd=0.4+srand(i*31.7)*1.2;
+    const px=bx+6+(Math.sin(S.time*spd+i*2.7)*0.5+0.5)*(tw-12);
+    const py=tTop+tH-(Math.sin(S.time*spd*0.6+i*4.3)*0.5+0.5)*fillH*0.9-2;
+    const a=0.2+0.6*(Math.sin(S.time*2+i*1.3)*0.5+0.5);
+    ctx.beginPath();ctx.arc(px,py,1.3,0,Math.PI*2);
+    ctx.fillStyle='rgba(255,255,255,'+a.toFixed(2)+')';ctx.fill();
+  }
+  ctx.restore();
+  
+  // Percentage
+  ctx.fillStyle='#60a5fa';ctx.font='bold 12px -apple-system,sans-serif';ctx.textAlign='center';
+  const pctStr=frac<0.001?(frac*100).toFixed(3):(frac*100).toFixed(2);
+  ctx.fillText(pctStr+'%',cx,tTop+tH+18);
+  ctx.fillStyle='#64748b';ctx.font='9px -apple-system,sans-serif';
+  ctx.fillText('T / T_F',cx,tTop+tH+30);
+  
+  // Fermi temp
+  ctx.fillStyle='#d4a853';ctx.font='9.5px -apple-system,sans-serif';
+  ctx.fillText('T_F = '+(TF/1000).toFixed(1)+'k K',cx,tTop+tH+45);
+  
+  // Material badge
+  roundRect(cx-25,tTop+tH+54,50,22,4);
+  ctx.fillStyle='rgba(30,41,59,0.8)';ctx.fill();
+  ctx.strokeStyle='rgba(148,163,184,0.15)';ctx.lineWidth=1;ctx.stroke();
+  ctx.fillStyle='#e2e8f0';ctx.font='bold 11px -apple-system,sans-serif';
+  ctx.fillText(mat.symbol,cx,tTop+tH+69);
+}
+
+function drawInfoBox(){
+  const mat=materials[S.material];
+  const T=S.displayTemp;
+  const Cq=mat.gamma*T;
+  const ratio=Cq>0.01?C_CLASSICAL/Cq:999999;
+  
+  // Ratio callout near current temp
+  if(S.showClassical&&S.showQuantum&&S.showDifference){
+    const x=tx(T);
+    const yQ=ty(Cq);const yC=ty(Math.min(C_CLASSICAL,S.yMax));
+    if(x>mg.left+30&&x<mg.left+pW-50&&yC>mg.top&&yQ<mg.top+pH){
+      const midY=(yQ+Math.max(yC,mg.top))/2;
+      if(midY>mg.top+20&&midY<mg.top+pH-20){
+        ctx.fillStyle='rgba(10,14,23,0.85)';
+        roundRect(x+10,midY-12,60,24,4);ctx.fill();
+        ctx.strokeStyle='rgba(212,168,83,0.3)';ctx.lineWidth=1;
+        roundRect(x+10,midY-12,60,24,4);ctx.stroke();
+        ctx.fillStyle='#d4a853';ctx.font='bold 11px -apple-system,sans-serif';ctx.textAlign='center';
+        const rStr=ratio>9999?'>10⁴×':ratio.toFixed(0)+'×';
+        ctx.fillText(rStr,x+40,midY+4);
+      }
+    }
+  }
+}
+
+function updateStats(){
+  const mat=materials[S.material];
+  const T=S.displayTemp;
+  const Cq=mat.gamma*T;
+  const TF=mat.EF/kB_eV;
+  const frac=T/TF;
+  const ratio=Cq>0.01?C_CLASSICAL/Cq:Infinity;
+  document.getElementById('statClassical').textContent=C_CLASSICAL.toFixed(0).replace(/\B(?=(\d{3})+(?!\d))/g,',');
+  document.getElementById('statQuantum').textContent=Cq<10?Cq.toFixed(2):Cq.toFixed(1);
+  document.getElementById('statRatio').textContent=ratio<100000?ratio.toFixed(0)+'×':'∞';
+  document.getElementById('statActive').textContent=(frac*100)<0.01?(frac*100).toExponential(1):(frac*100).toFixed(3);
+}
+
+let lastT=0;
+function animate(ts){
+  const dt=Math.min((ts-lastT)/1000,0.05);lastT=ts;
+  S.time+=dt;
+  
+  if(S.autoSweep){
+    const p=6;const ph=(S.time%p)/p;
+    S.temperature=5+(ph<0.5?ph*2:(1-ph)*2)*495;
+    document.getElementById('tempSlider').value=Math.round(S.temperature);
+    document.getElementById('tempValue').textContent=Math.round(S.temperature)+' K';
+  }
+  
+  S.displayTemp+=(S.temperature-S.displayTemp)*0.12;
+  S.yMax+=(S.targetYMax-S.yMax)*0.06;
+  
+  drawBg();drawGrid();drawDiff();drawClassical();drawQuantum();drawExp();drawIndicator();drawAxes();drawThermometer();drawInfoBox();updateStats();
+  requestAnimationFrame(animate);
+}
+
+// Event handlers
+document.getElementById('tempSlider').addEventListener('input',function(){
+  S.temperature=parseFloat(this.value);
+  document.getElementById('tempValue').textContent=Math.round(S.temperature)+' K';
+});
+
+document.getElementById('materialSelect').addEventListener('change',function(){
+  S.material=this.value;
+  const mat=materials[S.material];
+  document.getElementById('efValue').textContent=mat.EF.toFixed(2)+' eV';
+  document.getElementById('gammaValue').textContent=mat.gamma.toFixed(3);
+  if(S.zoomed)S.targetYMax=mat.gamma*T_MAX*1.6;
+});
+
+window.toggleOpt=function(key,el){S[key]=!S[key];el.classList.toggle('active')};
+
+window.toggleZoom=function(){
+  S.zoomed=!S.zoomed;
+  const btn=document.getElementById('btnZoom');
+  const mat=materials[S.material];
+  if(S.zoomed){S.targetYMax=mat.gamma*T_MAX*1.6;btn.textContent='⊖ Full Scale';btn.classList.add('active')}
+  else{S.targetYMax=C_CLASSICAL*1.15;btn.textContent='⊕ Zoom Quantum';btn.classList.remove('active')}
+};
+
+window.toggleSweep=function(){
+  S.autoSweep=!S.autoSweep;
+  const btn=document.getElementById('btnSweep');
+  btn.textContent=S.autoSweep?'⏸ Stop':'▶ Auto Sweep';
+  btn.classList.toggle('active');
+};
+
+resize();window.addEventListener('resize',resize);
+requestAnimationFrame(animate);
+})();
+</script>
+</body>
+</html>

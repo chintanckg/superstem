@@ -1,0 +1,833 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Electron Probability Cloud Visualizer</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{background:#0a0e17;color:#e2e8f0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;overflow:hidden;height:100vh;width:100vw}
+#app{display:flex;flex-direction:column;height:100vh;width:100vw}
+#header{display:flex;align-items:center;justify-content:space-between;padding:10px 20px;background:rgba(10,14,23,0.9);border-bottom:1px solid rgba(52,211,153,0.15);flex-shrink:0;z-index:10}
+#header h1{font-size:16px;font-weight:600;color:#e2e8f0;display:flex;align-items:center;gap:8px}
+#header h1 span.atom{color:#34d399;font-size:20px}
+#state-label{font-size:14px;color:#34d399;font-weight:500;letter-spacing:1px;background:rgba(52,211,153,0.1);padding:4px 12px;border-radius:6px;border:1px solid rgba(52,211,153,0.2)}
+#main{display:flex;flex:1;overflow:hidden}
+#cloud-container{flex:1;position:relative;display:flex;align-items:center;justify-content:center}
+#cloud-canvas{display:block}
+#sidebar{width:310px;flex-shrink:0;display:flex;flex-direction:column;gap:0;border-left:1px solid rgba(52,211,153,0.1);background:rgba(10,14,23,0.95);overflow-y:auto}
+.panel{padding:14px 16px;border-bottom:1px solid rgba(52,211,153,0.08)}
+.panel h3{font-size:11px;text-transform:uppercase;letter-spacing:1.5px;color:#94a3b8;margin-bottom:10px;font-weight:600}
+.btn-group{display:flex;gap:4px;margin-bottom:10px;flex-wrap:wrap}
+.btn{padding:6px 12px;border:1px solid rgba(52,211,153,0.2);background:rgba(52,211,153,0.05);color:#94a3b8;border-radius:6px;cursor:pointer;font-size:12px;font-family:inherit;transition:all .2s}
+.btn:hover{background:rgba(52,211,153,0.15);color:#e2e8f0}
+.btn.active{background:rgba(52,211,153,0.2);color:#34d399;border-color:#34d399;box-shadow:0 0 8px rgba(52,211,153,0.15)}
+.btn.measure{background:rgba(52,211,153,0.15);color:#34d399;border-color:rgba(52,211,153,0.4);font-weight:600;padding:8px 16px;width:100%}
+.btn.measure:hover{background:rgba(52,211,153,0.3);box-shadow:0 0 12px rgba(52,211,153,0.2)}
+.btn.measure:active{transform:scale(0.97)}
+label.toggle-row{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;font-size:12px;color:#94a3b8;cursor:pointer}
+.toggle{width:36px;height:20px;border-radius:10px;background:rgba(52,211,153,0.15);border:1px solid rgba(52,211,153,0.2);position:relative;transition:all .2s;flex-shrink:0}
+.toggle.on{background:rgba(52,211,153,0.4);border-color:#34d399}
+.toggle::after{content:'';position:absolute;width:14px;height:14px;border-radius:50%;background:#94a3b8;top:2px;left:2px;transition:all .2s}
+.toggle.on::after{left:18px;background:#34d399}
+.slider-row{display:flex;align-items:center;gap:8px;margin-bottom:8px}
+.slider-row span{font-size:11px;color:#94a3b8;min-width:50px}
+.slider-row input[type=range]{flex:1;-webkit-appearance:none;height:4px;border-radius:2px;background:rgba(52,211,153,0.2);outline:none}
+.slider-row input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:14px;height:14px;border-radius:50%;background:#34d399;cursor:pointer;box-shadow:0 0 6px rgba(52,211,153,0.4)}
+.stat-row{display:flex;justify-content:space-between;font-size:12px;margin-bottom:6px}
+.stat-row .label{color:#94a3b8}
+.stat-row .value{color:#e2e8f0;font-variant-numeric:tabular-nums}
+#radial-canvas{width:100%;height:160px;display:block;border-radius:6px;background:rgba(15,23,42,0.5)}
+.info-text{font-size:11px;color:#64748b;line-height:1.5;margin-top:8px;padding:8px;background:rgba(15,23,42,0.5);border-radius:6px;border:1px solid rgba(52,211,153,0.05)}
+.info-text em{color:#34d399;font-style:normal}
+#measure-result{font-size:12px;color:#34d399;text-align:center;margin-top:8px;min-height:18px;transition:opacity .3s}
+::-webkit-scrollbar{width:6px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:rgba(52,211,153,0.2);border-radius:3px}
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="header">
+    <h1><span class="atom">⚛</span> Electron Probability Cloud Visualizer</h1>
+    <span id="state-label">1s</span>
+  </div>
+  <div id="main">
+    <div id="cloud-container">
+      <canvas id="cloud-canvas"></canvas>
+    </div>
+    <div id="sidebar">
+      <div class="panel">
+        <h3>Principal Quantum Number n</h3>
+        <div class="btn-group" id="n-btns"></div>
+        <h3>Angular Quantum Number ℓ</h3>
+        <div class="btn-group" id="l-btns"></div>
+      </div>
+      <div class="panel">
+        <h3>Radial Probability P(r) = r²|R(r)|²</h3>
+        <canvas id="radial-canvas"></canvas>
+      </div>
+      <div class="panel">
+        <h3>Visualization Mode</h3>
+        <div class="btn-group">
+          <button class="btn active" id="btn-dots" onclick="setViewMode('dots')">● Dot Density</button>
+          <button class="btn" id="btn-heat" onclick="setViewMode('heat')">◼ Heatmap</button>
+        </div>
+        <label class="toggle-row" onclick="toggleBohr()">
+          Show Bohr orbit (r = n²a₀)
+          <div class="toggle" id="bohr-toggle"></div>
+        </label>
+        <label class="toggle-row" onclick="toggle3D()">
+          3D perspective view
+          <div class="toggle" id="3d-toggle"></div>
+        </label>
+        <div class="slider-row" id="rot-slider-row" style="opacity:0.3;pointer-events:none">
+          <span>Rotate</span>
+          <input type="range" id="rot-slider" min="0" max="360" value="30">
+          <span id="rot-val" style="min-width:30px;text-align:right">30°</span>
+        </div>
+      </div>
+      <div class="panel">
+        <h3>Quantum Measurement</h3>
+        <button class="btn measure" onclick="doMeasure()">⚡ Sample One Measurement</button>
+        <div id="measure-result"></div>
+        <div class="info-text">Each click <em>collapses</em> the wavefunction to a single point sampled from |ψ|². Individual outcomes are random, but follow the probability cloud statistically.</div>
+      </div>
+      <div class="panel">
+        <h3>Statistics</h3>
+        <div class="stat-row"><span class="label">Quantum State</span><span class="value" id="stat-state">1s (n=1, ℓ=0)</span></div>
+        <div class="stat-row"><span class="label">Radial Nodes</span><span class="value" id="stat-nodes">0</span></div>
+        <div class="stat-row"><span class="label">Most Probable r</span><span class="value" id="stat-rmp">1.00 a₀</span></div>
+        <div class="stat-row"><span class="label">Bohr Radius n²a₀</span><span class="value" id="stat-bohr">1.00 a₀</span></div>
+        <div class="stat-row"><span class="label">Displayed Dots</span><span class="value" id="stat-dots">8000</span></div>
+        <div class="stat-row"><span class="label">Measurements</span><span class="value" id="stat-meas">0</span></div>
+        <div class="stat-row"><span class="label">FPS</span><span class="value" id="stat-fps">60</span></div>
+      </div>
+    </div>
+  </div>
+</div>
+<script>
+(function(){
+
+// --- STATE ---
+let qn = 1, ql = 0;
+let viewMode = 'dots';
+let showBohr = false;
+let show3D = false;
+let rotAngle = 30;
+let dots = [];
+let dots3D = [];
+let heatmapImg = null;
+let measureState = 0; // 0=cloud, 1=collapsing, 2=collapsed, 3=expanding
+let measureT = 0;
+let measurePt = null;
+let measureCount = 0;
+let measurements = [];
+const NUM_DOTS = 8000;
+let maxProbDensity = 1;
+let radialMax = 1;
+let mostProbableR = 1;
+let animTime = 0;
+let lastTime = performance.now();
+let fps = 60;
+let fpsArr = [];
+
+// --- PHYSICS ---
+function factorial(n){
+  let f=1; for(let i=2;i<=n;i++) f*=i; return f;
+}
+
+function assocLaguerre(p, k, x){
+  if(p===0) return 1;
+  if(p===1) return 1+k-x;
+  let prev2=1, prev1=1+k-x;
+  for(let i=2;i<=p;i++){
+    let curr=((2*(i-1)+1+k-x)*prev1-((i-1)+k)*prev2)/i;
+    prev2=prev1; prev1=curr;
+  }
+  return prev1;
+}
+
+function radialR(n, l, r){
+  if(r<1e-10 && l>0) return 0;
+  const rho = 2*r/n;
+  const p = n-l-1;
+  const k = 2*l+1;
+  const L = assocLaguerre(p, k, rho);
+  return Math.exp(-rho/2) * Math.pow(rho, l) * L;
+}
+
+function legendreP(l, x){
+  if(l===0) return 1;
+  if(l===1) return x;
+  if(l===2) return (3*x*x-1)/2;
+  if(l===3) return (5*x*x*x-3*x)/2;
+  if(l===4) return (35*x*x*x*x-30*x*x+3)/8;
+  return 0;
+}
+
+function probDensity2D(n, l, r, theta){
+  const R = radialR(n, l, r);
+  const Y = legendreP(l, Math.cos(theta));
+  return R*R * Y*Y;
+}
+
+function getMaxRadius(n){ return Math.max(4, 2.5*n*n + 6*n); }
+
+function getSpectroscopic(n,l){
+  const letters = ['s','p','d','f','g'];
+  return n + '' + (letters[l]||l);
+}
+
+// --- SAMPLING ---
+function computeMaxDensity(n, l){
+  const rMax = getMaxRadius(n);
+  let mx = 0;
+  const steps = 300;
+  for(let i=0;i<steps;i++){
+    for(let j=0;j<steps;j++){
+      const x = (i/steps*2-1)*rMax;
+      const z = (j/steps*2-1)*rMax;
+      const r = Math.sqrt(x*x+z*z);
+      if(r<0.01) continue;
+      const theta = Math.acos(Math.max(-1,Math.min(1,z/r)));
+      const p = probDensity2D(n,l,r,theta);
+      if(p>mx) mx=p;
+    }
+  }
+  return mx;
+}
+
+function sampleDots2D(n, l, num){
+  const rMax = getMaxRadius(n);
+  const mx = computeMaxDensity(n, l);
+  maxProbDensity = mx;
+  const result = [];
+  let attempts = 0;
+  while(result.length < num && attempts < num*200){
+    const x = (Math.random()*2-1)*rMax;
+    const z = (Math.random()*2-1)*rMax;
+    const r = Math.sqrt(x*x+z*z);
+    if(r<0.005){attempts++;continue;}
+    const theta = Math.acos(Math.max(-1,Math.min(1,z/r)));
+    const p = probDensity2D(n,l,r,theta);
+    if(Math.random() < p/mx){
+      result.push({x, z, phase: Math.random()*Math.PI*2, size: 0.6+Math.random()*0.8});
+    }
+    attempts++;
+  }
+  return result;
+}
+
+function sampleDots3D(n, l, num){
+  const rMax = getMaxRadius(n);
+  const mx = maxProbDensity || computeMaxDensity(n,l);
+  const result = [];
+  let attempts = 0;
+  while(result.length < num && attempts < num*200){
+    const x = (Math.random()*2-1)*rMax;
+    const y = (Math.random()*2-1)*rMax;
+    const z = (Math.random()*2-1)*rMax;
+    const r = Math.sqrt(x*x+y*y+z*z);
+    if(r<0.005){attempts++;continue;}
+    const theta = Math.acos(Math.max(-1,Math.min(1,z/r)));
+    const p = probDensity2D(n,l,r,theta);
+    if(Math.random() < p/mx){
+      result.push({x, y, z, phase: Math.random()*Math.PI*2, size: 0.5+Math.random()*0.7});
+    }
+    attempts++;
+  }
+  return result;
+}
+
+function sampleMeasurement(n, l){
+  const rMax = getMaxRadius(n);
+  const mx = maxProbDensity;
+  let attempts=0;
+  while(attempts<100000){
+    const x = (Math.random()*2-1)*rMax;
+    const z = (Math.random()*2-1)*rMax;
+    const r = Math.sqrt(x*x+z*z);
+    if(r<0.005){attempts++;continue;}
+    const theta = Math.acos(Math.max(-1,Math.min(1,z/r)));
+    const p = probDensity2D(n,l,r,theta);
+    if(Math.random() < p/mx) return {x, z, r};
+    attempts++;
+  }
+  return {x:0, z:0, r:0};
+}
+
+// --- HEATMAP ---
+function computeHeatmap(n, l, size){
+  const rMax = getMaxRadius(n);
+  const canvas = document.createElement('canvas');
+  canvas.width = size; canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  const imgData = ctx.createImageData(size, size);
+  const data = imgData.data;
+  let mx = 0;
+  const vals = new Float32Array(size*size);
+  for(let j=0;j<size;j++){
+    for(let i=0;i<size;i++){
+      const x = (i/size*2-1)*rMax;
+      const z = ((size-1-j)/size*2-1)*rMax;
+      const r = Math.sqrt(x*x+z*z);
+      if(r<0.005){vals[j*size+i]=0;continue;}
+      const theta = Math.acos(Math.max(-1,Math.min(1,z/r)));
+      const p = probDensity2D(n,l,r,theta);
+      vals[j*size+i]=p;
+      if(p>mx)mx=p;
+    }
+  }
+  for(let j=0;j<size;j++){
+    for(let i=0;i<size;i++){
+      const idx=(j*size+i)*4;
+      let t = vals[j*size+i]/mx;
+      t = Math.pow(t, 0.35);
+      const c = heatColor(t);
+      data[idx]=c[0]; data[idx+1]=c[1]; data[idx+2]=c[2]; data[idx+3]=255;
+    }
+  }
+  ctx.putImageData(imgData,0,0);
+  return canvas;
+}
+
+function heatColor(t){
+  if(t<0.001) return [10,14,23];
+  if(t<0.15){
+    const s=t/0.15;
+    return [lerp(10,12,s),lerp(14,30,s),lerp(23,70,s)];
+  }
+  if(t<0.35){
+    const s=(t-0.15)/0.2;
+    return [lerp(12,15,s),lerp(30,80,s),lerp(70,130,s)];
+  }
+  if(t<0.6){
+    const s=(t-0.35)/0.25;
+    return [lerp(15,30,s),lerp(80,170,s),lerp(130,140,s)];
+  }
+  if(t<0.85){
+    const s=(t-0.6)/0.25;
+    return [lerp(30,52,s),lerp(170,211,s),lerp(140,153,s)];
+  }
+  const s=(t-0.85)/0.15;
+  return [lerp(52,180,s),lerp(211,240,s),lerp(153,220,s)];
+}
+
+function lerp(a,b,t){return Math.floor(a+(b-a)*t);}
+
+// --- RADIAL PLOT ---
+function computeRadialData(n, l){
+  const rMax = getMaxRadius(n)*1.1;
+  const steps = 500;
+  const data = [];
+  let mx = 0;
+  let rmp = 0;
+  for(let i=0;i<=steps;i++){
+    const r = i/steps*rMax;
+    const R = radialR(n,l,r);
+    const pr = r*r*R*R;
+    data.push({r, pr});
+    if(pr>mx){mx=pr; rmp=r;}
+  }
+  radialMax = mx;
+  mostProbableR = rmp;
+  return data;
+}
+
+// --- CANVASES ---
+const cloudCanvas = document.getElementById('cloud-canvas');
+const cloudCtx = cloudCanvas.getContext('2d');
+const radialCanvas = document.getElementById('radial-canvas');
+const radialCtx = radialCanvas.getContext('2d');
+
+function resize(){
+  const container = document.getElementById('cloud-container');
+  const w = container.clientWidth;
+  const h = container.clientHeight;
+  const s = Math.min(w,h)-20;
+  cloudCanvas.width = s * devicePixelRatio;
+  cloudCanvas.height = s * devicePixelRatio;
+  cloudCanvas.style.width = s+'px';
+  cloudCanvas.style.height = s+'px';
+  
+  const rw = radialCanvas.clientWidth;
+  radialCanvas.width = rw * devicePixelRatio;
+  radialCanvas.height = 160 * devicePixelRatio;
+}
+
+// --- UI ---
+function buildNButtons(){
+  const c = document.getElementById('n-btns');
+  c.innerHTML = '';
+  for(let n=1;n<=5;n++){
+    const b = document.createElement('button');
+    b.className = 'btn'+(n===qn?' active':'');
+    b.textContent = 'n='+n;
+    b.onclick = ()=>{ qn=n; if(ql>=n) ql=n-1; rebuildState(); };
+    c.appendChild(b);
+  }
+}
+
+function buildLButtons(){
+  const c = document.getElementById('l-btns');
+  c.innerHTML = '';
+  const letters = ['s','p','d','f','g'];
+  for(let l=0;l<qn;l++){
+    const b = document.createElement('button');
+    b.className = 'btn'+(l===ql?' active':'');
+    b.textContent = 'ℓ='+l+' ('+letters[l]+')';
+    b.onclick = ()=>{ ql=l; rebuildState(); };
+    c.appendChild(b);
+  }
+}
+
+function setViewMode(mode){
+  viewMode = mode;
+  document.getElementById('btn-dots').className = 'btn'+(mode==='dots'?' active':'');
+  document.getElementById('btn-heat').className = 'btn'+(mode==='heat'?' active':'');
+}
+
+function toggleBohr(){
+  showBohr = !showBohr;
+  document.getElementById('bohr-toggle').className = 'toggle'+(showBohr?' on':'');
+}
+
+function toggle3D(){
+  show3D = !show3D;
+  document.getElementById('3d-toggle').className = 'toggle'+(show3D?' on':'');
+  const row = document.getElementById('rot-slider-row');
+  row.style.opacity = show3D?'1':'0.3';
+  row.style.pointerEvents = show3D?'auto':'none';
+  regenerateDots();
+}
+
+document.getElementById('rot-slider').addEventListener('input', function(){
+  rotAngle = parseFloat(this.value);
+  document.getElementById('rot-val').textContent = rotAngle+'°';
+});
+
+function rebuildState(){
+  buildNButtons();
+  buildLButtons();
+  measureState = 0;
+  measurePt = null;
+  document.getElementById('measure-result').textContent = '';
+  regenerateDots();
+  regenerateHeatmap();
+  updateStats();
+}
+
+function regenerateDots(){
+  if(show3D){
+    dots3D = sampleDots3D(qn, ql, NUM_DOTS);
+    dots = [];
+  } else {
+    dots = sampleDots2D(qn, ql, NUM_DOTS);
+    dots3D = [];
+  }
+}
+
+function regenerateHeatmap(){
+  heatmapImg = computeHeatmap(qn, ql, 250);
+}
+
+function updateStats(){
+  const spec = getSpectroscopic(qn, ql);
+  document.getElementById('state-label').textContent = spec;
+  document.getElementById('stat-state').textContent = spec+' (n='+qn+', ℓ='+ql+')';
+  document.getElementById('stat-nodes').textContent = (qn-ql-1);
+  document.getElementById('stat-bohr').textContent = (qn*qn).toFixed(1)+' a₀';
+  
+  const rData = computeRadialData(qn, ql);
+  document.getElementById('stat-rmp').textContent = mostProbableR.toFixed(2)+' a₀';
+  document.getElementById('stat-dots').textContent = (show3D?dots3D.length:dots.length);
+}
+
+// --- MEASUREMENT ---
+function doMeasure(){
+  if(measureState===1) return;
+  measurePt = sampleMeasurement(qn, ql);
+  measureState = 1;
+  measureT = 0;
+  measureCount++;
+  measurements.push(measurePt.r);
+  if(measurements.length>200) measurements.shift();
+  document.getElementById('stat-meas').textContent = measureCount;
+  document.getElementById('measure-result').textContent = 'Measured at r = '+measurePt.r.toFixed(2)+' a₀';
+}
+
+// --- RENDER ---
+function drawCloud(time){
+  const w = cloudCanvas.width;
+  const h = cloudCanvas.height;
+  const cx = w/2, cy = h/2;
+  const rMax = getMaxRadius(qn);
+  const scale = (w/2 - 20) / rMax;
+  
+  cloudCtx.fillStyle = '#0a0e17';
+  cloudCtx.fillRect(0,0,w,h);
+  
+  // Subtle grid
+  cloudCtx.strokeStyle = 'rgba(52,211,153,0.06)';
+  cloudCtx.lineWidth = 1;
+  const gridStep = Math.max(1, Math.floor(rMax/6));
+  for(let r=gridStep; r<=rMax; r+=gridStep){
+    cloudCtx.beginPath();
+    cloudCtx.arc(cx, cy, r*scale, 0, Math.PI*2);
+    cloudCtx.stroke();
+  }
+  // Axes
+  cloudCtx.strokeStyle = 'rgba(52,211,153,0.08)';
+  cloudCtx.beginPath(); cloudCtx.moveTo(cx,10); cloudCtx.lineTo(cx,h-10); cloudCtx.stroke();
+  cloudCtx.beginPath(); cloudCtx.moveTo(10,cy); cloudCtx.lineTo(w-10,cy); cloudCtx.stroke();
+  
+  // Axis labels
+  const fontSize = Math.max(10, w*0.02);
+  cloudCtx.font = fontSize+'px system-ui, sans-serif';
+  cloudCtx.fillStyle = 'rgba(148,163,184,0.5)';
+  cloudCtx.textAlign = 'center';
+  for(let r=gridStep; r<=rMax-1; r+=gridStep){
+    cloudCtx.fillText(r+'a₀', cx+r*scale, cy+fontSize+4);
+  }
+  
+  if(viewMode==='heat' && heatmapImg && measureState===0){
+    cloudCtx.globalAlpha = 0.95;
+    cloudCtx.drawImage(heatmapImg, cx-rMax*scale, cy-rMax*scale, rMax*2*scale, rMax*2*scale);
+    cloudCtx.globalAlpha = 1;
+  } else {
+    // Dot density
+    if(show3D){
+      const ang = rotAngle * Math.PI/180;
+      const cosA = Math.cos(ang), sinA = Math.sin(ang);
+      const sortedDots = dots3D.map(d => {
+        const rx = d.x*cosA - d.y*sinA;
+        const ry = d.x*sinA + d.y*cosA;
+        return {sx: rx, sy: d.z, depth: ry, phase: d.phase, size: d.size};
+      }).sort((a,b)=>a.depth-b.depth);
+      
+      for(const d of sortedDots){
+        let px = cx + d.sx * scale;
+        let py = cy - d.sy * scale;
+        
+        if(measureState===1){
+          const t = Math.min(1, measureT/1.0);
+          const ease = t*t*(3-2*t);
+          const tx = cx + measurePt.x * scale;
+          const tz = cy - measurePt.z * scale;
+          px = px + (tx-px)*ease;
+          py = py + (tz-py)*ease;
+        } else if(measureState===2){
+          px = cx + measurePt.x * scale;
+          py = cy - measurePt.z * scale;
+        } else if(measureState===3){
+          const t = Math.min(1, measureT/0.8);
+          const ease = t*t*(3-2*t);
+          const tx = cx + measurePt.x * scale;
+          const tz = cy - measurePt.z * scale;
+          const origX = cx + d.sx * scale;
+          const origY = cy - d.sy * scale;
+          px = tx + (origX-tx)*ease;
+          py = tz + (origY-tz)*ease;
+        }
+        
+        const depthNorm = (d.depth+rMax)/(2*rMax);
+        const alpha = 0.15 + 0.5*depthNorm + 0.15*Math.sin(time*2+d.phase);
+        const sz = (0.5 + depthNorm*1.2) * d.size * devicePixelRatio;
+        cloudCtx.globalAlpha = Math.max(0.05, Math.min(0.9, alpha));
+        cloudCtx.fillStyle = '#34d399';
+        cloudCtx.beginPath();
+        cloudCtx.arc(px, py, sz, 0, Math.PI*2);
+        cloudCtx.fill();
+      }
+    } else {
+      for(const d of dots){
+        let px = cx + d.x * scale;
+        let py = cy - d.z * scale;
+        
+        if(measureState===1){
+          const t = Math.min(1, measureT/1.0);
+          const ease = t*t*(3-2*t);
+          const tx = cx + measurePt.x * scale;
+          const tz = cy - measurePt.z * scale;
+          px = px + (tx-px)*ease;
+          py = py + (tz-py)*ease;
+        } else if(measureState===2){
+          px = cx + measurePt.x * scale;
+          py = cy - measurePt.z * scale;
+        } else if(measureState===3){
+          const t = Math.min(1, measureT/0.8);
+          const ease = t*t*(3-2*t);
+          const tx = cx + measurePt.x * scale;
+          const tz = cy - measurePt.z * scale;
+          const origX = cx + d.x * scale;
+          const origY = cy - d.z * scale;
+          px = tx + (origX-tx)*ease;
+          py = tz + (origY-tz)*ease;
+        }
+        
+        const alpha = 0.35 + 0.25*Math.sin(time*2.5+d.phase);
+        cloudCtx.globalAlpha = alpha;
+        cloudCtx.fillStyle = '#34d399';
+        const sz = d.size * devicePixelRatio;
+        cloudCtx.beginPath();
+        cloudCtx.arc(px, py, sz, 0, Math.PI*2);
+        cloudCtx.fill();
+      }
+    }
+    cloudCtx.globalAlpha = 1;
+  }
+  
+  // Measurement point
+  if(measureState===2 && measurePt){
+    const px = cx + measurePt.x * scale;
+    const py = cy - measurePt.z * scale;
+    const pulse = 4 + 2*Math.sin(time*5);
+    cloudCtx.shadowColor = '#34d399';
+    cloudCtx.shadowBlur = 20;
+    cloudCtx.fillStyle = '#ffffff';
+    cloudCtx.beginPath();
+    cloudCtx.arc(px, py, pulse*devicePixelRatio, 0, Math.PI*2);
+    cloudCtx.fill();
+    cloudCtx.shadowBlur = 0;
+    
+    cloudCtx.strokeStyle = 'rgba(52,211,153,0.4)';
+    cloudCtx.lineWidth = 1.5*devicePixelRatio;
+    cloudCtx.setLineDash([4*devicePixelRatio, 4*devicePixelRatio]);
+    cloudCtx.beginPath();
+    cloudCtx.arc(cx, cy, measurePt.r*scale, 0, Math.PI*2);
+    cloudCtx.stroke();
+    cloudCtx.setLineDash([]);
+  }
+  
+  // Previous measurements (small dots)
+  if(measurements.length>1){
+    cloudCtx.fillStyle = 'rgba(52,211,153,0.15)';
+    // Show as dots on the radial axis
+  }
+  
+  // Bohr orbit
+  if(showBohr){
+    const bohrR = qn*qn;
+    cloudCtx.strokeStyle = 'rgba(251,191,36,0.5)';
+    cloudCtx.lineWidth = 2*devicePixelRatio;
+    cloudCtx.setLineDash([6*devicePixelRatio, 4*devicePixelRatio]);
+    cloudCtx.beginPath();
+    cloudCtx.arc(cx, cy, bohrR*scale, 0, Math.PI*2);
+    cloudCtx.stroke();
+    cloudCtx.setLineDash([]);
+    
+    cloudCtx.font = (fontSize*0.9)+'px system-ui';
+    cloudCtx.fillStyle = 'rgba(251,191,36,0.7)';
+    cloudCtx.textAlign = 'left';
+    cloudCtx.fillText('Bohr orbit n²a₀ = '+bohrR+'a₀', cx+bohrR*scale+8, cy-8);
+  }
+  
+  // Nucleus
+  cloudCtx.fillStyle = '#f472b6';
+  cloudCtx.shadowColor = '#f472b6';
+  cloudCtx.shadowBlur = 8*devicePixelRatio;
+  cloudCtx.beginPath();
+  cloudCtx.arc(cx, cy, 3*devicePixelRatio, 0, Math.PI*2);
+  cloudCtx.fill();
+  cloudCtx.shadowBlur = 0;
+  
+  // Label
+  cloudCtx.font = 'bold '+(fontSize*1.2)+'px system-ui';
+  cloudCtx.fillStyle = 'rgba(226,232,240,0.6)';
+  cloudCtx.textAlign = 'left';
+  cloudCtx.fillText(getSpectroscopic(qn,ql)+' orbital'+(show3D?' (3D)':' cross-section'), 12, fontSize*1.5+6);
+  
+  cloudCtx.font = (fontSize*0.8)+'px system-ui';
+  cloudCtx.fillStyle = 'rgba(148,163,184,0.4)';
+  cloudCtx.fillText(show3D?'3D perspective projection':'xz-plane (φ = 0)', 12, fontSize*2.7+6);
+}
+
+function drawRadialPlot(){
+  const w = radialCanvas.width;
+  const h = radialCanvas.height;
+  const rData = computeRadialData(qn, ql);
+  const rMax = getMaxRadius(qn)*1.1;
+  const padL = 40*devicePixelRatio;
+  const padR = 15*devicePixelRatio;
+  const padT = 15*devicePixelRatio;
+  const padB = 30*devicePixelRatio;
+  const pw = w - padL - padR;
+  const ph = h - padT - padB;
+  
+  radialCtx.fillStyle = 'rgba(15,23,42,0.8)';
+  radialCtx.fillRect(0,0,w,h);
+  
+  const fontSize = Math.max(9, 10*devicePixelRatio);
+  
+  // Grid
+  radialCtx.strokeStyle = 'rgba(52,211,153,0.08)';
+  radialCtx.lineWidth = 1;
+  for(let i=0;i<=4;i++){
+    const y = padT + ph*(1-i/4);
+    radialCtx.beginPath(); radialCtx.moveTo(padL,y); radialCtx.lineTo(padL+pw,y); radialCtx.stroke();
+  }
+  for(let i=0;i<=5;i++){
+    const x = padL + pw*i/5;
+    radialCtx.beginPath(); radialCtx.moveTo(x,padT); radialCtx.lineTo(x,padT+ph); radialCtx.stroke();
+  }
+  
+  // Axes
+  radialCtx.strokeStyle = 'rgba(148,163,184,0.3)';
+  radialCtx.lineWidth = 1.5;
+  radialCtx.beginPath(); radialCtx.moveTo(padL,padT); radialCtx.lineTo(padL,padT+ph); radialCtx.lineTo(padL+pw,padT+ph); radialCtx.stroke();
+  
+  // Axis labels
+  radialCtx.font = fontSize+'px system-ui';
+  radialCtx.fillStyle = 'rgba(148,163,184,0.6)';
+  radialCtx.textAlign = 'center';
+  for(let i=0;i<=5;i++){
+    const r = rMax*i/5;
+    const x = padL + pw*i/5;
+    radialCtx.fillText(r.toFixed(0), x, padT+ph+fontSize+4);
+  }
+  radialCtx.fillText('r / a₀', padL+pw/2, h-2);
+  
+  radialCtx.save();
+  radialCtx.translate(fontSize, padT+ph/2);
+  radialCtx.rotate(-Math.PI/2);
+  radialCtx.textAlign = 'center';
+  radialCtx.fillText('P(r)', 0, 0);
+  radialCtx.restore();
+  
+  // Fill under curve
+  radialCtx.beginPath();
+  radialCtx.moveTo(padL, padT+ph);
+  for(const d of rData){
+    const x = padL + (d.r/rMax)*pw;
+    const y = padT + ph*(1 - d.pr/radialMax);
+    radialCtx.lineTo(x, y);
+  }
+  radialCtx.lineTo(padL+pw, padT+ph);
+  radialCtx.closePath();
+  const grad = radialCtx.createLinearGradient(0,padT,0,padT+ph);
+  grad.addColorStop(0, 'rgba(52,211,153,0.25)');
+  grad.addColorStop(1, 'rgba(52,211,153,0.02)');
+  radialCtx.fillStyle = grad;
+  radialCtx.fill();
+  
+  // Curve
+  radialCtx.beginPath();
+  for(let i=0;i<rData.length;i++){
+    const d = rData[i];
+    const x = padL + (d.r/rMax)*pw;
+    const y = padT + ph*(1 - d.pr/radialMax);
+    if(i===0) radialCtx.moveTo(x,y); else radialCtx.lineTo(x,y);
+  }
+  radialCtx.strokeStyle = '#34d399';
+  radialCtx.lineWidth = 2.5*devicePixelRatio;
+  radialCtx.stroke();
+  
+  // Most probable radius marker
+  const mpX = padL + (mostProbableR/rMax)*pw;
+  radialCtx.strokeStyle = 'rgba(52,211,153,0.6)';
+  radialCtx.lineWidth = 1.5;
+  radialCtx.setLineDash([4,3]);
+  radialCtx.beginPath(); radialCtx.moveTo(mpX,padT); radialCtx.lineTo(mpX,padT+ph); radialCtx.stroke();
+  radialCtx.setLineDash([]);
+  radialCtx.fillStyle = '#34d399';
+  radialCtx.font = 'bold '+(fontSize*0.9)+'px system-ui';
+  radialCtx.textAlign = 'center';
+  radialCtx.fillText('r_mp='+mostProbableR.toFixed(1)+'a₀', mpX, padT-3);
+  
+  // Bohr radius marker
+  const bohrR = qn*qn;
+  if(bohrR < rMax){
+    const bX = padL + (bohrR/rMax)*pw;
+    radialCtx.strokeStyle = 'rgba(251,191,36,0.5)';
+    radialCtx.lineWidth = 1.5;
+    radialCtx.setLineDash([4,3]);
+    radialCtx.beginPath(); radialCtx.moveTo(bX,padT+10); radialCtx.lineTo(bX,padT+ph); radialCtx.stroke();
+    radialCtx.setLineDash([]);
+    radialCtx.fillStyle = 'rgba(251,191,36,0.7)';
+    radialCtx.font = (fontSize*0.85)+'px system-ui';
+    radialCtx.fillText('Bohr:'+bohrR+'a₀', bX, padT+ph-8);
+  }
+  
+  // Measurement markers
+  if(measurements.length>0){
+    radialCtx.fillStyle = 'rgba(244,114,182,0.4)';
+    for(const mr of measurements){
+      const mx2 = padL + (mr/rMax)*pw;
+      radialCtx.beginPath();
+      radialCtx.arc(mx2, padT+ph+2, 2*devicePixelRatio, 0, Math.PI*2);
+      radialCtx.fill();
+    }
+  }
+}
+
+// --- ANIMATION LOOP ---
+function animate(timestamp){
+  const dt = (timestamp - lastTime)/1000;
+  lastTime = timestamp;
+  animTime += dt;
+  
+  fpsArr.push(1/Math.max(dt,0.001));
+  if(fpsArr.length>30) fpsArr.shift();
+  fps = Math.round(fpsArr.reduce((a,b)=>a+b)/fpsArr.length);
+  document.getElementById('stat-fps').textContent = fps;
+  
+  // Update measurement animation
+  if(measureState===1){
+    measureT += dt;
+    if(measureT >= 1.0){
+      measureState = 2;
+      measureT = 0;
+    }
+  } else if(measureState===2){
+    measureT += dt;
+    if(measureT >= 2.0){
+      measureState = 3;
+      measureT = 0;
+    }
+  } else if(measureState===3){
+    measureT += dt;
+    if(measureT >= 0.8){
+      measureState = 0;
+      measureT = 0;
+    }
+  }
+  
+  drawCloud(animTime);
+  drawRadialPlot();
+  
+  requestAnimationFrame(animate);
+}
+
+// --- INIT ---
+function init(){
+  resize();
+  buildNButtons();
+  buildLButtons();
+  regenerateDots();
+  regenerateHeatmap();
+  updateStats();
+  requestAnimationFrame(animate);
+}
+
+window.addEventListener('resize', ()=>{
+  resize();
+  regenerateHeatmap();
+});
+
+// Make functions global
+window.setViewMode = setViewMode;
+window.toggleBohr = toggleBohr;
+window.toggle3D = toggle3D;
+window.doMeasure = doMeasure;
+
+if(document.readyState==='loading'){
+  document.addEventListener('DOMContentLoaded', init);
+} else {
+  init();
+}
+
+})();
+</script>
+</body>
+</html>
