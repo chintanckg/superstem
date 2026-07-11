@@ -1,0 +1,2128 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Young’s Double-Slit Experiment — 3D</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<style>
+/* ===========================================================================
+   Capacity simulation design system — single consolidated layer.
+   (The Michelson–Morley file accreted three cascading CSS passes; this file
+   starts from the final resolved values so every property is defined once.)
+   =========================================================================== */
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+:root {
+  --bg:           #060E11;
+  --surface:      rgba(6, 14, 17, 0.95);
+  --surface-soft: rgba(6, 14, 17, 0.92);
+  --panel-bg:     #060E11;
+  --text:       #e2e8f0;
+  --muted:      #cbd5e1;
+  --text-muted: #9ca3af;
+  --border: rgba(19, 49, 49, 0.45);
+  --accent:      #3b9b8f;
+  --accent-soft: rgba(59, 155, 143, 0.35);
+  --ctrl-bg:     rgba(30, 77, 58, 0.15);
+  --ctrl-border: rgba(30, 77, 58, 0.50);
+  --track-bg:    rgba(30, 77, 58, 0.35);
+  --topbar-bg:        #FAF8F4;
+  --topbar-text:      #0f172a;
+  --topbar-border:    rgba(19, 49, 49, 0.25);
+  --btn-play-bg:      #1E4D3A;
+  --btn-play-hover:   #2D6E52;
+  --btn-play-text:    #ffffff;
+  --btn-paused-bg:    #ffffff;
+  --btn-paused-text:  #1E4D3A;
+  --btn-paused-border:#1E4D3A;
+  --btn-reset-bg:     #FAF8F4;
+  --btn-reset-hover:  #F5EAC4;
+  --btn-reset-text:   #B6820C;
+  --btn-reset-border: #B6820C;
+  --font-sans: 'DMSansUser', 'DM Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-nums: 'JetBrainsMonoNums', 'JetBrains Mono', ui-monospace, monospace;
+}
+
+body {
+  background: var(--bg);
+  font-family: var(--font-sans);
+  color: var(--text);
+  overflow: hidden;
+}
+
+/* ---- top bar ---- */
+.top-bar {
+  position: fixed;
+  top: 0; left: 0; right: 0;
+  height: 62px;
+  background: var(--topbar-bg);
+  border-bottom: 1px solid var(--topbar-border);
+  display: flex;
+  align-items: center;
+  padding: 0 18px;
+  gap: 12px;
+  z-index: 3000;
+}
+.title-area {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  position: relative;
+}
+.title {
+  font-size: 18px;
+  font-weight: 600;
+  font-family: var(--font-sans);
+  color: var(--topbar-text);
+  letter-spacing: 0.5px;
+}
+
+.info-icon {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(100, 116, 139, 0.35);
+  background: rgba(100, 116, 139, 0.10);
+  color: #64748b;
+  font-family: var(--font-sans);
+  font-size: 12px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all 0.2s;
+  flex-shrink: 0;
+}
+.info-icon:hover {
+  border-color: rgba(59, 130, 246, 0.40);
+  color: #2563eb;
+  background: rgba(59, 130, 246, 0.12);
+}
+
+.info-tooltip {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  width: 430px;
+  max-width: calc(100vw - 32px);
+  background: rgba(6, 14, 17, 0.98);
+  border: 1px solid rgba(19, 49, 49, 0.50);
+  border-radius: 8px;
+  padding: 16px 18px;
+  font-size: 12px;
+  line-height: 1.7;
+  color: #94a3b8;
+  z-index: 4000;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.5);
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(-6px);
+  transition: all 0.25s ease;
+  pointer-events: none;
+}
+.info-tooltip h3 {
+  color: var(--accent);
+  font-size: 13px;
+  margin-bottom: 8px;
+  font-weight: 600;
+}
+.info-tooltip p { margin-bottom: 8px; }
+.info-tooltip strong { color: #e2e8f0; }
+.info-tooltip em { color: #cbd5e1; }
+.info-tooltip .tip-note {
+  font-size: 10px;
+  color: var(--text-muted);
+  margin-top: 6px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+/* Tooltip opens on hover (desktop) or on tap of the icon (touch). */
+.info-icon:hover + .info-tooltip,
+.info-tooltip:hover,
+.info-tooltip.shown {
+  opacity: 1;
+  visibility: visible;
+  transform: translateY(0);
+  pointer-events: auto;
+}
+
+.top-bar-spacer { flex: 1; }
+
+.top-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+  width: 236px;
+  height: 36px;
+}
+.btn {
+  background: rgba(59, 130, 246, 0.15);
+  border: 1px solid rgba(59, 130, 246, 0.3);
+  color: #93c5fd;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+.top-actions .btn {
+  flex: 1 1 0;
+  min-width: 0;
+  height: 36px;
+  padding: 0 8px;
+  border-radius: 6px;
+  font-size: 14px;
+  font-family: var(--font-sans);
+  font-weight: 400;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  white-space: nowrap;
+}
+.top-bar .top-reset-btn {
+  background: var(--btn-reset-bg);
+  border: 1px solid var(--btn-reset-border);
+  color: var(--btn-reset-text);
+}
+.top-bar .top-reset-btn:hover {
+  background: var(--btn-reset-hover);
+  border-color: var(--btn-reset-border);
+  color: var(--btn-reset-text);
+}
+/* Waves running → white "Pause"; waves frozen → green "Play Waves". */
+.top-actions .btn.btn-topbar-playpause.paused {
+  background: var(--btn-play-bg);
+  border: 1px solid var(--btn-play-bg);
+  color: var(--btn-play-text);
+}
+.top-actions .btn.btn-topbar-playpause.paused:hover {
+  background: var(--btn-play-hover);
+  border-color: var(--btn-play-hover);
+}
+.top-actions .btn.btn-topbar-playpause:not(.paused) {
+  background: var(--btn-paused-bg);
+  border: 1px solid var(--btn-paused-border);
+  color: var(--btn-paused-text);
+}
+
+/* ---- canvas area + overlays ---- */
+#canvas-area {
+  position: fixed;
+  top: 62px;
+  left: 0;
+  right: 300px;
+  bottom: 0;
+  background: var(--bg);
+}
+#mainCanvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; }
+#mainCanvas:active { cursor: grabbing; }
+
+#labels3d {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 30;
+}
+.lbl3d {
+  position: absolute;
+  left: 0;
+  top: 0;
+  visibility: hidden;
+  transform: translate(-50%, -130%);
+  will-change: transform;
+  backface-visibility: hidden;
+  padding: 2px 8px;
+  border-radius: 5px;
+  background: rgba(6, 14, 17, 0.72);
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  color: #cbd5e1;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.3px;
+  white-space: nowrap;
+}
+.lbl3d.accent  { color: #fde68a; border-color: rgba(253, 230, 138, 0.35); }
+.lbl3d.source  { color: #bae6fd; border-color: rgba(186, 230, 253, 0.30); }
+.lbl3d.det     { color: #a7f3d0; border-color: rgba(167, 243, 208, 0.30); }
+.lbl3d.faint   { color: #7d8ea3; font-weight: 500; background: rgba(6,14,17,0.55); }
+
+.overlay-chip {
+  position: absolute;
+  left: 16px;
+  bottom: 16px;
+  z-index: 35;
+  padding: 7px 14px;
+  border-radius: 8px;
+  background: rgba(6, 14, 17, 0.82);
+  border: 1px solid rgba(19, 49, 49, 0.5);
+  color: #60a5fa;
+  font-size: 13px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  font-family: var(--font-nums);
+  pointer-events: none;
+}
+.overlay-hint {
+  position: absolute;
+  right: 16px;
+  bottom: 16px;
+  z-index: 35;
+  padding: 5px 12px;
+  border-radius: 8px;
+  background: rgba(6, 14, 17, 0.6);
+  border: 1px solid rgba(19, 49, 49, 0.4);
+  color: #64748b;
+  font-size: 11px;
+  pointer-events: none;
+}
+.overlay-legend {
+  position: absolute;
+  left: 16px;
+  top: 60px;
+  z-index: 35;
+  width: 200px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: rgba(6, 14, 17, 0.78);
+  border: 1px solid rgba(148, 163, 184, 0.18);
+  pointer-events: none;
+}
+.overlay-legend .l-title { font-size: 10px; letter-spacing: 1px; color: #94a3b8; text-transform: uppercase; }
+.overlay-legend .l-val   { font-size: 13px; font-weight: 700; color: #60a5fa; margin-top: 6px; font-family: var(--font-nums); }
+.overlay-legend .l-note  { font-size: 9px; color: #64748b; margin-top: 6px; line-height: 1.5; }
+
+.mode-banner {
+  position: fixed;
+  top: 78px;
+  left: 24px;
+  max-width: 240px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  padding: 10px 16px;
+  border-radius: 8px;
+  font-family: var(--font-sans);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.5px;
+  z-index: 45;
+  backdrop-filter: blur(10px);
+  transition: all 0.3s;
+}
+.mode-banner.particle {
+  background: rgba(127, 29, 29, 0.6);
+  color: #fecaca;
+  border: 1px solid rgba(239,68,68,0.5);
+  box-shadow: 0 0 24px rgba(239,68,68,0.2);
+}
+.mode-banner.wave {
+  width: 200px;
+  background: rgba(30, 64, 175, 0.55);
+  color: #dbeafe;
+  border: 1px solid rgba(59,130,246,0.5);
+  box-shadow: 0 0 24px rgba(59,130,246,0.2);
+}
+
+/* ---- detector panel (screen detail + intensity plot) ---- */
+.detector-panel {
+  position: fixed;
+  top: 78px;
+  right: 316px;
+  width: 280px;
+  background: rgba(6, 14, 17, 0.88);
+  backdrop-filter: blur(12px);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px;
+  z-index: 45;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.18);
+}
+.detector-title {
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 1.2px;
+  color: var(--muted);
+  font-family: var(--font-sans);
+  font-weight: 600;
+  margin-bottom: 8px;
+  display: flex;
+  justify-content: space-between;
+}
+#detectorCanvas {
+  width: 100%;
+  height: 150px;
+  background: #000;
+  border-radius: 8px;
+  display: block;
+}
+#intensityPlot {
+  width: 100%;
+  height: 84px;
+  background: rgba(0,0,0,0.4);
+  border-radius: 4px;
+  display: block;
+  margin-top: 8px;
+}
+.detector-meta {
+  display: flex;
+  justify-content: space-between;
+  font-size: 10px;
+  color: var(--muted);
+  font-family: var(--font-sans);
+  font-weight: 600;
+  margin-top: 6px;
+}
+
+/* ---- sidebar ---- */
+.sidebar {
+  position: fixed;
+  top: 62px;
+  right: 0;
+  bottom: 0;
+  width: 300px;
+  background: #060E11;
+  border-left: 1px solid rgba(148, 163, 184, 0.35);
+  padding: 24px;
+  overflow-y: auto;
+  z-index: 1001;
+}
+.panel-title {
+  font-size: 14px;
+  font-weight: 700;
+  font-family: var(--font-sans);
+  color: #cbd5e1;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  margin: 0 0 14px 0;
+  padding: 0 0 10px 0;
+  line-height: 1.2;
+  border-bottom: 1px solid rgba(19, 49, 49, 0.40);
+}
+.control-row {
+  background: var(--ctrl-bg);
+  border: 1px solid var(--ctrl-border);
+  border-radius: 5px;
+  padding: 12px;
+  min-height: 73px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  margin-bottom: 8px;
+}
+.control-label {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 10px;
+  margin-bottom: 8px;
+  color: var(--text);
+  font-size: 13px;
+  font-family: var(--font-sans);
+  font-weight: 600;
+}
+.control-label .val {
+  min-width: 54px;
+  text-align: right;
+  color: var(--accent);
+  font-family: var(--font-nums);
+  font-size: 15px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.slider {
+  width: 100%;
+  height: 6px;
+  -webkit-appearance: none;
+  appearance: none;
+  background: var(--track-bg);
+  border-radius: 3px;
+  outline: none;
+  cursor: pointer;
+}
+.slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 16px; height: 16px;
+  background: var(--accent);
+  border-radius: 50%;
+  cursor: pointer;
+  box-shadow: 0 0 8px var(--accent-soft);
+}
+.slider::-moz-range-thumb {
+  width: 16px; height: 16px;
+  background: var(--accent);
+  border-radius: 50%;
+  cursor: pointer;
+  border: none;
+  box-shadow: 0 0 8px var(--accent-soft);
+}
+.divider {
+  height: 1px;
+  background: var(--border);
+  margin: 22px 0;
+}
+
+.mode-switch-sidebar {
+  display: flex;
+  background: var(--ctrl-bg);
+  border: 1px solid var(--ctrl-border);
+  border-radius: 5px;
+  padding: 6px;
+  margin-bottom: 16px;
+}
+.mode-btn {
+  flex: 1;
+  text-align: center;
+  padding: 8px 10px;
+  font-size: 12px;
+  font-family: var(--font-sans);
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  border-radius: 5px;
+  font-weight: 500;
+  transition: all 0.2s;
+  white-space: nowrap;
+}
+.mode-btn.active.particle {
+  background: rgba(127, 29, 29, 0.92);
+  color: #fecaca;
+  box-shadow: 0 0 12px rgba(239,68,68,0.28);
+}
+.mode-btn.active.wave {
+  background: #1e40af;
+  color: #dbeafe;
+  box-shadow: 0 0 12px rgba(59,130,246,0.30);
+}
+
+.stats-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+.stat-card {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border);
+}
+.stat-card:last-child { border-bottom: none; }
+.stat-card .stat-label {
+  color: #d7dee9;
+  font-size: 12px;
+  font-family: var(--font-sans);
+  font-weight: 600;
+}
+.stat-card .stat-value {
+  color: #f8fafc;
+  font-size: 15px;
+  font-family: var(--font-nums);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.dropdown-toggle {
+  cursor: pointer;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  user-select: none;
+  transition: color 0.2s;
+}
+.dropdown-toggle:hover { color: var(--accent); }
+.dropdown-arrow {
+  font-size: 10px;
+  transition: transform 0.2s ease;
+  color: #64748b;
+}
+.dropdown-toggle.open .dropdown-arrow { transform: rotate(90deg); }
+
+.control-note {
+  margin-top: 10px;
+  font-size: 11px;
+  line-height: 1.55;
+  color: var(--text-muted);
+  font-family: var(--font-sans);
+  font-weight: 400;
+}
+
+@media (max-width: 900px) {
+  .sidebar { width: 260px; padding: 16px; }
+  #canvas-area { right: 260px; }
+  .detector-panel { right: 276px; width: 240px; }
+}
+@media (max-width: 760px) {
+  .sidebar { width: 210px; padding: 12px; }
+  #canvas-area { right: 210px; }
+  .detector-panel { right: 222px; width: 200px; }
+  .top-actions { width: 190px; }
+  .overlay-legend { display: none; }
+}
+</style>
+</head>
+<body>
+
+<div class="top-bar">
+  <div class="title-area">
+    <div>
+      <div class="title">Young’s Double-Slit Experiment</div>
+    </div>
+    <div class="info-icon" id="infoIcon">i</div>
+    <div class="info-tooltip" id="infoTip">
+      <h3>About This Simulation</h3>
+      <p>In 1801 <strong>Thomas Young</strong> divided a sunbeam with a slip of card about one-thirtieth of an inch thick and saw colored fringes — the first direct demonstration that light behaves as a <em>wave</em>. This 3D simulation shows the modern form of his experiment: a lamp illuminates a <strong>single slit</strong> (which makes the light spatially coherent), the emerging cylindrical wave meets a <strong>double slit</strong> of separation <em>d</em>, and the two overlapping waves paint an interference pattern on a <strong>screen</strong> a distance <em>L</em> away.</p>
+      <p><strong>Particle Prediction mode</strong> shows what Newton’s corpuscular picture expects: each slit delivers an independent stream, the two <em>intensities simply add</em>, and the screen shows one smooth band peaking at 2I₀ — <em>this prediction is wrong.</em></p>
+      <p><strong>Wave (Actual) mode</strong> shows what is observed: the <em>amplitudes</em> add, giving bright fringes wherever the path difference is a whole number of wavelengths — <em>d·sinθ = mλ</em> — with spacing <em>Δy = λL/d</em> and peaks reaching 4I₀. The total light is the same in both modes; interference only redistributes it.</p>
+      <p>Drag the yellow <strong>probe P</strong> across the screen to see the two paths r₁, r₂ from the slits and the path difference Δ = d·sinθ at that point.</p>
+      <div class="tip-note">Real slits sit only tens of micrometers apart. The 3D model widens the slit spacing (~×4000) and draws symbolic wave crests so the geometry is visible — but the pattern on the screen, the millimeter ruler, the fringe spacing and every statistic are computed from the true micrometer-scale physics, including the single-slit sinc² envelope. Drag the 3D view to orbit; scroll to zoom.</div>
+    </div>
+  </div>
+  <div class="top-bar-spacer"></div>
+  <div class="top-actions">
+    <button class="btn top-reset-btn" id="resetBtn">Reset P = 0 mm</button>
+    <button class="btn btn-topbar-playpause" id="playBtn">Pause</button>
+  </div>
+</div>
+
+<div class="mode-banner particle" id="banner">⚠ PARTICLE PREDICTION</div>
+
+<div id="canvas-area">
+  <canvas id="mainCanvas"></canvas>
+  <div id="labels3d"></div>
+  <div class="overlay-legend" id="fringeLegend">
+    <div class="l-title">Fringe spacing</div>
+    <div class="l-val" id="lgDy">Δy = 11.0 mm</div>
+    <div class="l-note" id="lgNote">corpuscles: intensities add — a smooth band, no fringes</div>
+  </div>
+  <div class="overlay-chip" id="probeChip">P +0.0 mm · Δ = 0.000 λ</div>
+  <div class="overlay-hint">drag to orbit · scroll to zoom</div>
+</div>
+
+<div class="detector-panel">
+  <div class="detector-title"><span>Screen — Magnified Detail</span><span id="detMode">Particle mode</span></div>
+  <canvas id="detectorCanvas"></canvas>
+  <canvas id="intensityPlot"></canvas>
+  <div class="detector-meta">
+    <span id="detMag">±11 mm · ×2 detail</span>
+    <span>I(y) vs position</span>
+  </div>
+</div>
+
+<div class="sidebar">
+  <div class="panel-title">Mode</div>
+  <div class="mode-switch-sidebar">
+    <button class="mode-btn active particle" id="modeParticle">⚠ Particles</button>
+    <button class="mode-btn wave" id="modeWave">✓ Wave (Actual)</button>
+  </div>
+
+  <div class="divider"></div>
+  <div class="panel-title">Probe</div>
+  <div class="control-row">
+    <div class="control-label"><span>Probe position y</span><span class="val" id="vProbe">+0.0 mm</span></div>
+    <input type="range" class="slider" id="probe" min="-22" max="22" value="0" step="0.1">
+  </div>
+
+  <div class="divider"></div>
+  <div class="panel-title">Parameters</div>
+  <div class="control-row">
+    <div class="control-label"><span>Slit separation d</span><span class="val" id="vD">50 µm</span></div>
+    <input type="range" class="slider" id="d" min="20" max="150" value="50" step="1">
+  </div>
+  <div class="control-row">
+    <div class="control-label"><span>Slit width a</span><span class="val" id="vA">8.0 µm</span></div>
+    <input type="range" class="slider" id="a" min="2" max="30" value="8" step="0.5">
+  </div>
+  <div class="control-row">
+    <div class="control-label"><span>Wavelength λ</span><span class="val" id="vLam">550 nm</span></div>
+    <input type="range" class="slider" id="lam" min="400" max="700" value="550" step="1">
+  </div>
+  <div class="control-row">
+    <div class="control-label"><span>Screen distance L</span><span class="val" id="vLscr">1.00 m</span></div>
+    <input type="range" class="slider" id="Lscr" min="0.5" max="2" value="1" step="0.05">
+  </div>
+
+  <div class="divider"></div>
+  <div class="panel-title dropdown-toggle" id="statsToggle">
+    Statistics
+    <span class="dropdown-arrow">▶</span>
+  </div>
+  <div class="stats-grid" id="statsContent" style="display: none;">
+    <div class="stat-card"><div class="stat-label">Fringe spacing Δy</div><div class="stat-value" id="sDy">11.00 mm</div></div>
+    <div class="stat-card"><div class="stat-label">Path diff Δ at P</div><div class="stat-value" id="sDelta">0.00 nm</div></div>
+    <div class="stat-card"><div class="stat-label">Order Δ/λ at P</div><div class="stat-value" id="sOrder">0.000</div></div>
+    <div class="stat-card"><div class="stat-label">I(P) / 4I₀</div><div class="stat-value" id="sIp">50.0%</div></div>
+  </div>
+</div>
+
+<script>
+(function(){
+const canvas = document.getElementById('mainCanvas');
+const detC = document.getElementById('detectorCanvas');
+const detX = detC.getContext('2d');
+const plotC = document.getElementById('intensityPlot');
+const plotX = plotC.getContext('2d');
+const labelsRoot = document.getElementById('labels3d');
+
+let W=0, H=0;
+let detW=0, detH=0;
+let plotW=0, plotH=0;
+let dpr = 1;
+
+// ---- physical/visual scale constants ----
+// The observation screen displays the pattern over ±YMAX_MM millimeters of
+// real screen, mapped onto ±BOARD_HALF world units of the 3D board. All
+// physics is done in true SI units; only the 3D geometry is exaggerated.
+const YMAX_MM   = 22;     // half-width of screen shown (mm, real units)
+const DET_SPAN_MM = 11;   // half-width of the magnified detail canvas (mm)
+const BOARD_HALF = 0.72;  // half-width of the 3D board (world units)
+
+const state = {
+  mode: 'particle',   // 'particle' (wrong prediction) | 'wave' (actual)
+  probe: 0,           // probe position on screen, mm
+  d: 50,              // slit separation, µm
+  a: 8,               // slit width, µm
+  lam: 550,           // wavelength, nm
+  Lscr: 1.0,          // slit-to-screen distance, m
+  playing: true,      // wave / particle animation running
+  phase: 0,           // generic animation clock (photon pulses, dust)
+  wavePhase: 0,       // wavefront expansion clock (world units of radius)
+  wl3D: 0.22          // symbolic crest spacing in 3D (set from λ slider)
+};
+
+function wavelengthToRGB(wl){
+  let r=0,g=0,b=0;
+  if (wl>=380 && wl<440){ r=-(wl-440)/(440-380); g=0; b=1; }
+  else if (wl<490){ r=0; g=(wl-440)/(490-440); b=1; }
+  else if (wl<510){ r=0; g=1; b=-(wl-510)/(510-490); }
+  else if (wl<580){ r=(wl-510)/(580-510); g=1; b=0; }
+  else if (wl<645){ r=1; g=-(wl-645)/(645-580); b=0; }
+  else if (wl<=780){ r=1; g=0; b=0; }
+  let f=1;
+  if (wl<420) f = 0.3 + 0.7*(wl-380)/40;
+  else if (wl>700) f = 0.3 + 0.7*(780-wl)/80;
+  return { r: Math.round(255*Math.pow(r*f,0.8)), g: Math.round(255*Math.pow(g*f,0.8)), b: Math.round(255*Math.pow(b*f,0.8)) };
+}
+
+/* ===========================================================================
+   PHYSICS
+   Fraunhofer two-slit pattern with the single-slit diffraction envelope.
+   All intensities in this file are normalized to the COHERENT maximum 4I₀
+   (two amplitudes in phase), so:
+     wave:      I/4I₀ = cos²(πd·sinθ/λ) · sinc²(πa·sinθ/λ)   — peak 1.0
+     particle:  I/4I₀ = ½ · sinc²(πa·sinθ/λ)                 — peak 0.5
+   The particle curve is the incoherent sum I₁+I₂ of the two single-slit
+   intensities (at screen scale the two slits are co-located, so each alone
+   gives the same sinc² envelope). Its 2I₀ peak, half the wave maximum, is a
+   real prediction of the corpuscular picture — and the areas under the two
+   curves are equal, since ⟨cos²⟩ = ½: interference redistributes light, it
+   does not create or destroy it.
+   =========================================================================== */
+function sinThetaFor(y_m){
+  // exact sinθ for a screen point at height y (no small-angle assumption here)
+  return y_m / Math.sqrt(y_m*y_m + state.Lscr*state.Lscr);
+}
+function envelopeAt(y_m){
+  const s = sinThetaFor(y_m);
+  const a_m = state.a * 1e-6, lam_m = state.lam * 1e-9;
+  const beta = Math.PI * a_m * s / lam_m;
+  if (Math.abs(beta) < 1e-9) return 1;
+  const q = Math.sin(beta) / beta;
+  return q * q;
+}
+function waveI(y_m){
+  const s = sinThetaFor(y_m);
+  const d_m = state.d * 1e-6, lam_m = state.lam * 1e-9;
+  const c = Math.cos(Math.PI * d_m * s / lam_m);
+  return c * c * envelopeAt(y_m);
+}
+function particleI(y_m){
+  return 0.5 * envelopeAt(y_m);
+}
+function patternI(y_m){
+  return state.mode === 'wave' ? waveI(y_m) : particleI(y_m);
+}
+// Small-angle fringe spacing Δy = λL/d, in mm. At the ±22 mm span shown and
+// L ≥ 0.5 m the small-angle error is < 0.1%, so this is what the legend and
+// statistics report.
+function fringeSpacing_mm(){
+  return (state.lam * 1e-9) * state.Lscr / (state.d * 1e-6) * 1000;
+}
+// Far-field path difference Δ = d·sinθ at a screen point, in meters.
+function pathDiff(y_m){
+  return state.d * 1e-6 * sinThetaFor(y_m);
+}
+
+/* ===========================================================================
+   3D SCENE — the same 19th-century optics laboratory as the Michelson–Morley
+   simulation: plank floor, plastered walls with brick wainscot, daylight
+   windows on the left, blackboard carrying this experiment's chalk work,
+   pendant lamps, and the heavy walnut workbench. On the bench: a brass
+   optical rail with lamp → single slit → double slit → observation screen.
+   =========================================================================== */
+
+const renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.outputEncoding = THREE.sRGBEncoding;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x060e11);
+scene.fog = new THREE.Fog(0x0a1014, 14, 42);
+
+const camera = new THREE.PerspectiveCamera(40, 1, 0.05, 120);
+
+// ---- simple environment for metal reflections ----
+(function buildEnvironment(){
+  const envScene = new THREE.Scene();
+  envScene.background = new THREE.Color(0x11181f);
+  const mk = (c, i, w, h, x, y, z, rx, ry) => {
+    const m = new THREE.Mesh(
+      new THREE.PlaneGeometry(w, h),
+      new THREE.MeshBasicMaterial({ color: c })
+    );
+    m.material.color.multiplyScalar(i);
+    m.position.set(x, y, z);
+    m.rotation.set(rx, ry, 0);
+    envScene.add(m);
+  };
+  mk(0xfff4dd, 5.5, 6, 3, 0, 8, 0, Math.PI/2, 0);      // warm skylight above
+  mk(0xbcd4e6, 2.2, 8, 4, -9, 4, 0, 0, Math.PI/2);     // cool window, left
+  mk(0x8fa8bd, 1.4, 8, 4, 9, 3, -2, 0, -Math.PI/2);    // dimmer window, right
+  mk(0x3a2f22, 0.8, 10, 4, 0, 3, -10, 0, 0);           // dark wall behind
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  scene.environment = pmrem.fromScene(envScene, 0.04).texture;
+  pmrem.dispose();
+})();
+
+// ---- lights ----
+const hemi = new THREE.HemisphereLight(0xb9c9d6, 0x2a231b, 0.42);
+scene.add(hemi);
+
+const key = new THREE.DirectionalLight(0xdfeaf5, 1.0);
+key.position.set(-7, 5.2, 1.4);
+key.castShadow = true;
+key.shadow.mapSize.set(2048, 2048);
+key.shadow.camera.left = -7; key.shadow.camera.right = 7;
+key.shadow.camera.top = 7;   key.shadow.camera.bottom = -7;
+key.shadow.camera.near = 1;  key.shadow.camera.far = 26;
+key.shadow.bias = -0.0006;
+scene.add(key);
+
+const fill = new THREE.DirectionalLight(0xffe3c0, 0.22);
+fill.position.set(6, 3.5, -4);
+scene.add(fill);
+
+const lampGlowLight = new THREE.PointLight(0xffd9a0, 0.55, 3.2, 2);
+scene.add(lampGlowLight); // positioned once at the lamp after layout
+
+// ---- procedural textures ----
+function canvasTexture(size, draw, repeatX, repeatY){
+  const c = document.createElement('canvas');
+  c.width = c.height = size;
+  draw(c.getContext('2d'), size);
+  const t = new THREE.CanvasTexture(c);
+  t.encoding = THREE.sRGBEncoding;   // canvas colors are authored in sRGB
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  if (repeatX) t.repeat.set(repeatX, repeatY || repeatX);
+  t.anisotropy = 4;
+  return t;
+}
+
+// wooden plank floor
+const floorTex = canvasTexture(512, (g, s) => {
+  const rows = 12, rh = s / rows;
+  for (let r = 0; r < rows; r++){
+    const y = r * rh;
+    const base = 96 + Math.random()*30;
+    g.fillStyle = 'rgb(' + (base|0) + ',' + (base*0.68|0) + ',' + (base*0.44|0) + ')';
+    g.fillRect(0, y, s, rh);
+    for (let i = 0; i < 7; i++){
+      const gy = y + 3 + Math.random()*(rh-6);
+      g.strokeStyle = 'rgba(' + (base*0.5|0) + ',' + (base*0.34|0) + ',' + (base*0.2|0) + ',' + (0.25+Math.random()*0.3) + ')';
+      g.lineWidth = 0.8 + Math.random()*1.4;
+      g.beginPath();
+      g.moveTo(0, gy);
+      for (let x = 0; x <= s; x += 48) g.lineTo(x, gy + Math.sin(x*0.03 + r*7 + i)*1.6);
+      g.stroke();
+    }
+    if (Math.random() < 0.5){
+      const kx = Math.random()*s, ky = y + rh*0.5;
+      g.fillStyle = 'rgba(60,38,20,0.55)';
+      g.beginPath(); g.ellipse(kx, ky, 4+Math.random()*3, 2.5, 0.3, 0, Math.PI*2); g.fill();
+    }
+    let jx = 60 + Math.random()*140;
+    g.strokeStyle = 'rgba(28,18,10,0.85)';
+    g.lineWidth = 2;
+    while (jx < s){
+      g.beginPath(); g.moveTo(jx, y); g.lineTo(jx, y+rh); g.stroke();
+      jx += 170 + Math.random()*180;
+    }
+    g.fillStyle = 'rgba(20,12,6,0.9)';
+    g.fillRect(0, y + rh - 2, s, 2);
+    g.fillStyle = 'rgba(255,235,200,0.07)';
+    g.fillRect(0, y, s, 2);
+  }
+}, 4, 3);
+
+const brickTex = canvasTexture(512, (g, s) => {
+  g.fillStyle = '#4d4a45';                    // mortar
+  g.fillRect(0, 0, s, s);
+  const bh = 30, bw = 84, gap = 6;
+  for (let row = 0, y = 0; y < s; row++, y += bh + gap){
+    const off = (row % 2) * (bw/2);
+    for (let x = -bw; x < s + bw; x += bw + gap){
+      const r = 105 + Math.random()*38, gg = 55 + Math.random()*22, b = 42 + Math.random()*18;
+      g.fillStyle = 'rgb(' + (r|0) + ',' + (gg|0) + ',' + (b|0) + ')';
+      g.fillRect(x + off, y, bw, bh);
+      g.fillStyle = 'rgba(0,0,0,0.16)';
+      g.fillRect(x + off, y + bh - 4, bw, 4);
+    }
+  }
+}, 6, 1);
+
+// darker walnut for the heavy workbench
+const benchWoodTex = canvasTexture(512, (g, s) => {
+  g.fillStyle = '#4a3120';
+  g.fillRect(0, 0, s, s);
+  for (let i = 0; i < 110; i++){
+    const y = Math.random()*s;
+    g.strokeStyle = 'rgba(' + (36+Math.random()*34|0) + ',' + (22+Math.random()*20|0) + ',' + (10+Math.random()*12|0) + ',' + (0.3+Math.random()*0.45) + ')';
+    g.lineWidth = 1 + Math.random()*2.6;
+    g.beginPath();
+    g.moveTo(0, y);
+    for (let x = 0; x <= s; x += 36) g.lineTo(x, y + Math.sin(x*0.025 + i)*3);
+    g.stroke();
+  }
+  g.fillStyle = 'rgba(255,224,180,0.05)';
+  for (let i = 0; i < 400; i++) g.fillRect(Math.random()*s, Math.random()*s, 2, 1);
+}, 2, 2);
+
+// aged plaster wall
+const plasterTex = canvasTexture(512, (g, s) => {
+  g.fillStyle = '#8f867a';
+  g.fillRect(0, 0, s, s);
+  for (let i = 0; i < 3800; i++){
+    const v = 118 + Math.random()*40;
+    g.fillStyle = 'rgba(' + (v|0) + ',' + (v*0.93|0) + ',' + (v*0.82|0) + ',' + (0.08+Math.random()*0.16) + ')';
+    g.fillRect(Math.random()*s, Math.random()*s, 2+Math.random()*4, 2+Math.random()*4);
+  }
+  for (let i = 0; i < 9; i++){
+    const x = Math.random()*s, y = Math.random()*s, r = 30+Math.random()*80;
+    const grad = g.createRadialGradient(x, y, 0, x, y, r);
+    grad.addColorStop(0, 'rgba(96,86,70,0.14)');
+    grad.addColorStop(1, 'rgba(96,86,70,0)');
+    g.fillStyle = grad;
+    g.fillRect(x-r, y-r, r*2, r*2);
+  }
+  g.strokeStyle = 'rgba(70,62,52,0.35)';
+  g.lineWidth = 1;
+  for (let i = 0; i < 6; i++){
+    g.beginPath();
+    let x = Math.random()*s, y = Math.random()*s;
+    g.moveTo(x, y);
+    for (let k = 0; k < 5; k++){ x += (Math.random()-0.5)*90; y += Math.random()*70; g.lineTo(x, y); }
+    g.stroke();
+  }
+}, 4, 2);
+
+// blackboard carrying this experiment's own chalk work
+const blackboardTex = canvasTexture(1024, (g, s) => {
+  g.fillStyle = '#26312b';
+  g.fillRect(0, 0, s, s);
+  for (let i = 0; i < 24; i++){
+    const x = Math.random()*s, y = Math.random()*s;
+    const grad = g.createRadialGradient(x, y, 0, x, y, 40+Math.random()*70);
+    grad.addColorStop(0, 'rgba(215,222,214,0.05)');
+    grad.addColorStop(1, 'rgba(215,222,214,0)');
+    g.fillStyle = grad;
+    g.fillRect(0, 0, s, s);
+  }
+  g.fillStyle = 'rgba(233,238,231,0.85)';
+  g.strokeStyle = 'rgba(233,238,231,0.8)';
+  g.font = 'italic 600 40px Georgia, serif';
+  g.fillText('Young · 1801', 52, 96);
+  g.beginPath(); g.moveTo(52, 116); g.lineTo(330, 112); g.lineWidth = 3; g.stroke();
+  g.font = 'italic 30px Georgia, serif';
+  g.fillText('bright fringes:  d·sinθ = m·λ', 52, 176);
+  g.fillText('spacing:  Δy = λL/d', 52, 232);
+  g.font = 'italic 26px Georgia, serif';
+  g.fillText('I ∝ cos²(πd·y/λL) · sinc²(πa·y/λL)', 52, 288);
+  g.font = 'italic 32px Georgia, serif';
+  g.fillText('corpuscles ⇒ smooth band ?', 52, 356);
+  g.fillText('observed ⇒ fringes !', 52, 420);
+  g.beginPath(); g.moveTo(258, 430); g.lineTo(400, 430); g.lineWidth = 2.5; g.stroke();
+  // chalk sketch, lower right: double slit, Huygens arcs, screen with bands
+  g.lineWidth = 3;
+  const px = 660, cy = 640;                 // slit plate x, optical axis y
+  const sx = 940;                           // screen x
+  const gpy = 46;                           // half slit separation in sketch
+  g.beginPath(); g.moveTo(px, cy-190); g.lineTo(px, cy-gpy-12); g.stroke();
+  g.beginPath(); g.moveTo(px, cy-gpy+12); g.lineTo(px, cy+gpy-12); g.stroke();
+  g.beginPath(); g.moveTo(px, cy+gpy+12); g.lineTo(px, cy+190); g.stroke();
+  for (const sgn of [-1, 1]){
+    for (let r = 34; r <= 130; r += 48){
+      g.beginPath(); g.arc(px, cy + sgn*gpy, r, -Math.PI/2.6, Math.PI/2.6); g.stroke();
+    }
+  }
+  g.beginPath(); g.moveTo(sx, cy-190); g.lineTo(sx, cy+190); g.stroke();
+  // fringe bands on the sketch screen
+  g.lineWidth = 9;
+  for (let m = -3; m <= 3; m++){
+    const ym = cy + m*52;
+    g.beginPath(); g.moveTo(sx+8, ym-14); g.lineTo(sx+8, ym+14); g.stroke();
+  }
+  g.lineWidth = 3;
+  g.font = 'italic 26px Georgia, serif';
+  g.fillText('d', px-34, cy+8);
+  g.beginPath(); g.moveTo(px-14, cy-gpy); g.lineTo(px-14, cy+gpy); g.stroke();
+  g.fillText('m=0', sx-72, cy+8);
+  g.fillText('L', (px+sx)/2 - 10, cy+186);
+});
+
+// ---- materials ----
+const matBrass  = new THREE.MeshStandardMaterial({ color: 0xb5893c, metalness: 0.88, roughness: 0.32 });
+const matBrassD = new THREE.MeshStandardMaterial({ color: 0x8a6a2e, metalness: 0.85, roughness: 0.45 });
+const matIron   = new THREE.MeshStandardMaterial({ color: 0x2e3238, metalness: 0.72, roughness: 0.46 });
+const matIronD  = new THREE.MeshStandardMaterial({ color: 0x1d2126, metalness: 0.6,  roughness: 0.6  });
+const matPlaster   = new THREE.MeshStandardMaterial({ map: plasterTex, roughness: 0.96, metalness: 0 });
+const matCeiling   = new THREE.MeshStandardMaterial({ color: 0x57504a, roughness: 0.97, metalness: 0 });
+const matBenchWood = new THREE.MeshStandardMaterial({ map: benchWoodTex, roughness: 0.72, metalness: 0.02 });
+const matDarkWood  = new THREE.MeshStandardMaterial({ color: 0x3a2817, roughness: 0.7, metalness: 0.02 });
+const matBrick     = new THREE.MeshStandardMaterial({ map: brickTex, roughness: 0.95, metalness: 0.0 });
+
+/* ---- the laboratory room ---- */
+const ROOM_X = 8, ROOM_Z = 6, ROOM_H = 4.6;     // half-width, half-depth, height
+
+const floor = new THREE.Mesh(
+  new THREE.PlaneGeometry(ROOM_X*2, ROOM_Z*2),
+  new THREE.MeshStandardMaterial({ map: floorTex, roughness: 0.62, metalness: 0.04 })
+);
+floor.rotation.x = -Math.PI/2;
+floor.receiveShadow = true;
+scene.add(floor);
+
+function wall(w, h, x, y, z, ry){
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), matPlaster);
+  m.position.set(x, y, z);
+  m.rotation.y = ry;
+  m.receiveShadow = true;
+  scene.add(m);
+  return m;
+}
+wall(ROOM_X*2, ROOM_H, 0, ROOM_H/2, -ROOM_Z, 0);            // back
+wall(ROOM_X*2, ROOM_H, 0, ROOM_H/2,  ROOM_Z, Math.PI);      // front
+wall(ROOM_Z*2, ROOM_H, -ROOM_X, ROOM_H/2, 0,  Math.PI/2);   // left (window wall)
+wall(ROOM_Z*2, ROOM_H,  ROOM_X, ROOM_H/2, 0, -Math.PI/2);   // right
+const ceiling = new THREE.Mesh(new THREE.PlaneGeometry(ROOM_X*2, ROOM_Z*2), matCeiling);
+ceiling.rotation.x = Math.PI/2;
+ceiling.position.y = ROOM_H;
+scene.add(ceiling);
+
+// brick wainscot + wooden chair rail and baseboard
+(function(){
+  const WH = 1.15;
+  const addBand = (w, d, x, z) => {
+    const brick = new THREE.Mesh(new THREE.BoxGeometry(w, WH, d), matBrick);
+    brick.position.set(x, WH/2, z);
+    brick.receiveShadow = true;
+    const rail = new THREE.Mesh(new THREE.BoxGeometry(w === 0.1 ? 0.12 : w, 0.05, d === 0.1 ? 0.12 : d), matDarkWood);
+    rail.position.set(x, WH + 0.025, z);
+    const base = new THREE.Mesh(new THREE.BoxGeometry(w === 0.1 ? 0.14 : w, 0.12, d === 0.1 ? 0.14 : d), matDarkWood);
+    base.position.set(x, 0.06, z);
+    scene.add(brick, rail, base);
+  };
+  addBand(ROOM_X*2, 0.1, 0, -ROOM_Z + 0.05);
+  addBand(ROOM_X*2, 0.1, 0,  ROOM_Z - 0.05);
+  addBand(0.1, ROOM_Z*2, -ROOM_X + 0.05, 0);
+  addBand(0.1, ROOM_Z*2,  ROOM_X - 0.05, 0);
+})();
+
+// tall daylight windows on the left wall
+(function(){
+  const paneMat = new THREE.MeshBasicMaterial({ color: 0xdcecf8 });
+  const paneMat2 = new THREE.MeshBasicMaterial({ color: 0xc3d9ea });
+  for (let i = -1; i <= 1; i++){
+    const z = i * 3.4;
+    const grp = new THREE.Group();
+    const frame = new THREE.Mesh(new THREE.BoxGeometry(0.12, 2.3, 1.3), matDarkWood);
+    grp.add(frame);
+    const pane = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 2.1), i === 0 ? paneMat : paneMat2);
+    pane.rotation.y = Math.PI/2;
+    pane.position.x = 0.07;
+    grp.add(pane);
+    for (let k = -1; k <= 1; k++){
+      const mh = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 1.2), matDarkWood);
+      mh.position.set(0.08, k * 0.7, 0);
+      grp.add(mh);
+    }
+    const mv = new THREE.Mesh(new THREE.BoxGeometry(0.05, 2.2, 0.05), matDarkWood);
+    mv.position.set(0.08, 0, 0);
+    grp.add(mv);
+    const sill = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.07, 1.5), matDarkWood);
+    sill.position.set(0.08, -1.2, 0);
+    grp.add(sill);
+    grp.position.set(-ROOM_X + 0.02, 2.55, z);
+    scene.add(grp);
+  }
+})();
+
+// blackboard on the back wall
+(function(){
+  const board = new THREE.Mesh(
+    new THREE.PlaneGeometry(3.4, 1.7),
+    new THREE.MeshStandardMaterial({ map: blackboardTex, roughness: 0.92, metalness: 0 })
+  );
+  board.position.set(-1.6, 2.35, -ROOM_Z + 0.06);
+  const frameH = new THREE.Mesh(new THREE.BoxGeometry(3.56, 0.08, 0.06), matDarkWood);
+  const frameH2 = frameH.clone();
+  frameH.position.set(-1.6, 3.24, -ROOM_Z + 0.06);
+  frameH2.position.set(-1.6, 1.46, -ROOM_Z + 0.06);
+  const frameV = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.86, 0.06), matDarkWood);
+  const frameV2 = frameV.clone();
+  frameV.position.set(-3.34, 2.35, -ROOM_Z + 0.06);
+  frameV2.position.set(0.14, 2.35, -ROOM_Z + 0.06);
+  const tray = new THREE.Mesh(new THREE.BoxGeometry(3.56, 0.04, 0.14), matDarkWood);
+  tray.position.set(-1.6, 1.41, -ROOM_Z + 0.12);
+  const chalk = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.09, 8),
+    new THREE.MeshStandardMaterial({ color: 0xe9eee7, roughness: 0.9 }));
+  chalk.rotation.z = Math.PI/2;
+  chalk.position.set(-2.2, 1.445, -ROOM_Z + 0.13);
+  scene.add(board, frameH, frameH2, frameV, frameV2, tray, chalk);
+})();
+
+// shelves with reagent bottles and books on the right wall, plus a cabinet
+(function(){
+  const bottleMats = [0xa8641f, 0x2e5940, 0x3a5470, 0x8a8f94].map(c =>
+    new THREE.MeshPhysicalMaterial({ color: c, roughness: 0.15, metalness: 0, transparent: true, opacity: 0.72, clearcoat: 0.8 })
+  );
+  for (let lev = 0; lev < 2; lev++){
+    const y = 2.15 + lev * 0.62;
+    const shelfB = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.05, 2.2), matDarkWood);
+    shelfB.position.set(ROOM_X - 0.2, y, 1.6);
+    shelfB.castShadow = true;
+    scene.add(shelfB);
+    for (const dz of [-0.9, 0.9]){
+      const br = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.2, 0.05), matDarkWood);
+      br.position.set(ROOM_X - 0.17, y - 0.12, 1.6 + dz);
+      scene.add(br);
+    }
+  }
+  for (let i = 0; i < 6; i++){
+    const h = 0.16 + Math.random()*0.14;
+    const b = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.05, h, 12), bottleMats[i % bottleMats.length]);
+    b.position.set(ROOM_X - 0.2, 2.77 + 0.025 + h/2, 0.75 + i*0.34);
+    const cork = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.02, 0.035, 8),
+      new THREE.MeshStandardMaterial({ color: 0x9c7a4e, roughness: 0.9 }));
+    cork.position.set(ROOM_X - 0.2, 2.795 + h + 0.017, 0.75 + i*0.34);
+    scene.add(b, cork);
+  }
+  const bookCols = [0x5c3a2e, 0x33463c, 0x3c3c52, 0x6b5a34, 0x4a3040];
+  for (let i = 0; i < 5; i++){
+    const bk = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.3 + Math.random()*0.08, 0.055),
+      new THREE.MeshStandardMaterial({ color: bookCols[i], roughness: 0.85 }));
+    bk.position.set(ROOM_X - 0.2, 2.15 + 0.025 + 0.17, 0.8 + i*0.14);
+    bk.rotation.x = (i === 4 ? -0.22 : 0);
+    scene.add(bk);
+  }
+  const cab = new THREE.Mesh(new THREE.BoxGeometry(0.6, 1.05, 1.7), matBenchWood);
+  cab.position.set(ROOM_X - 0.45, 0.525, -ROOM_Z + 1.25);
+  cab.castShadow = true;
+  scene.add(cab);
+  for (const dz of [-0.42, 0.42]){
+    const panel = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.7, 0.6), matDarkWood);
+    panel.position.set(ROOM_X - 0.76, 0.58, -ROOM_Z + 1.25 + dz);
+    const knob = new THREE.Mesh(new THREE.SphereGeometry(0.022, 10, 8), matBrass);
+    knob.position.set(ROOM_X - 0.79, 0.58, -ROOM_Z + 1.25 + dz);
+    scene.add(panel, knob);
+  }
+})();
+
+// warm pendant lamps hanging over the bench
+(function(){
+  for (const lx of [-1.8, 1.8]){
+    const cord = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, ROOM_H - 2.95, 6), matIronD);
+    cord.position.set(lx, (ROOM_H + 2.95)/2, 0);
+    const shade = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.18, 24, 1, true),
+      new THREE.MeshStandardMaterial({ color: 0x1f3a2e, roughness: 0.4, metalness: 0.35, side: THREE.DoubleSide }));
+    shade.position.set(lx, 2.95, 0);
+    const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.035, 12, 10),
+      new THREE.MeshBasicMaterial({ color: 0xffe9b8 }));
+    bulb.position.set(lx, 2.88, 0);
+    const pl = new THREE.PointLight(0xffd9a0, 0.55, 7, 2);
+    pl.position.set(lx, 2.8, 0);
+    scene.add(cord, shade, bulb, pl);
+  }
+})();
+
+/* ---- massive low workbench carrying the optical rail ---- */
+const BENCH_TOP = 0.5;
+(function(){
+  const top = new THREE.Mesh(new THREE.BoxGeometry(5.8, 0.14, 5.0), matBenchWood);
+  top.position.y = BENCH_TOP - 0.07;
+  top.castShadow = top.receiveShadow = true;
+  scene.add(top);
+  const edge = new THREE.Mesh(new THREE.BoxGeometry(5.9, 0.05, 5.1), matDarkWood);
+  edge.position.y = BENCH_TOP - 0.145;
+  scene.add(edge);
+  for (const [lx, lz] of [[-2.7,-2.3],[2.7,-2.3],[-2.7,2.3],[2.7,2.3],[0,-2.3],[0,2.3]]){
+    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.18, BENCH_TOP - 0.14, 0.18), matBenchWood);
+    leg.position.set(lx, (BENCH_TOP - 0.14)/2, lz);
+    leg.castShadow = true;
+    scene.add(leg);
+  }
+  for (const lz of [-2.3, 2.3]){
+    const stretcher = new THREE.Mesh(new THREE.BoxGeometry(5.4, 0.1, 0.12), matBenchWood);
+    stretcher.position.set(0, 0.12, lz);
+    scene.add(stretcher);
+  }
+})();
+
+// everything optical rides on the bench top
+const apparatusRoot = new THREE.Group();
+apparatusRoot.position.y = BENCH_TOP;
+scene.add(apparatusRoot);
+
+const BEAM_Y = 0.5;                // optical axis height above the bench top
+
+// fixed element positions along the rail (world x); the screen moves with L
+const LAMP_X = -2.0;
+const SS_X   = -1.35;              // single (collimating) slit
+const DS_X   = -0.55;              // double slit
+function screenXFor(L){            // map L ∈ [0.5, 2] m → rail position
+  return 0.78 + 1.28 * (L - 0.5) / 1.5;
+}
+
+// layout values shared between the 3D scene, the probe rays and the arcs;
+// refreshed by layoutOptics() whenever d or L changes
+const layout = { scrX: screenXFor(1.0), c: 0.10 };
+
+/* ---- brass optical rail with end stops ---- */
+(function(){
+  const rail = new THREE.Mesh(new THREE.BoxGeometry(4.7, 0.06, 0.14), matBrassD);
+  rail.position.set(0.1, 0.03, 0);
+  rail.castShadow = rail.receiveShadow = true;
+  const bedL = new THREE.Mesh(new THREE.BoxGeometry(4.8, 0.02, 0.2), matIronD);
+  bedL.position.set(0.1, 0.005, 0);
+  for (const ex of [-2.24, 2.44]){
+    const stop = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.11, 0.16), matIron);
+    stop.position.set(ex, 0.055, 0);
+    apparatusRoot.add(stop);
+  }
+  apparatusRoot.add(rail, bedL);
+})();
+
+// rail carrier: iron shoe on the rail + brass column up to the element
+function carrier(x, topY, group){
+  const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.05, 0.2), matIronD);
+  shoe.position.set(x, 0.085, 0);
+  shoe.castShadow = true;
+  const clampKnob = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.05, 10), matBrass);
+  clampKnob.rotation.x = Math.PI/2;
+  clampKnob.position.set(x, 0.085, 0.12);
+  group.add(shoe, clampKnob);
+  // the lamp brings its own pedestal and column — skip the carrier column
+  // when it would be shorter than the shoe (avoids a degenerate cylinder)
+  const colH = topY - 0.11;
+  if (colH > 0.02){
+    const col = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.022, colH, 14), matBrass);
+    col.position.set(x, 0.11 + colH/2, 0);
+    col.castShadow = true;
+    group.add(col);
+  }
+}
+
+// -- light source: period lamp with brass collimating barrel, emitting +X --
+const sourceGroup = new THREE.Group();
+const apertureMat = new THREE.MeshBasicMaterial({ color: 0xfff2c8 });
+(function(){
+  const pedestal = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.095, 0.03, 20), matIronD);
+  pedestal.position.set(LAMP_X, 0.1, 0);
+  const column = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.028, BEAM_Y - 0.24, 14), matIron);
+  column.position.set(LAMP_X, 0.115 + (BEAM_Y - 0.24)/2, 0);
+  const body = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.20, 0.18), matIron);
+  body.position.set(LAMP_X, BEAM_Y, 0);
+  body.castShadow = true;
+  const chimney = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.036, 0.09, 16), matIronD);
+  chimney.position.set(LAMP_X - 0.03, BEAM_Y + 0.14, 0);
+  const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.16, 20), matBrass);
+  barrel.rotation.z = Math.PI/2;
+  barrel.position.set(LAMP_X + 0.19, BEAM_Y, 0);
+  barrel.castShadow = true;
+  const ring = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.052, 0.02, 20), matBrassD);
+  ring.rotation.z = Math.PI/2;
+  ring.position.set(LAMP_X + 0.265, BEAM_Y, 0);
+  const aperture = new THREE.Mesh(new THREE.CircleGeometry(0.034, 20), apertureMat);
+  aperture.rotation.y = Math.PI/2;
+  aperture.position.set(LAMP_X + 0.279, BEAM_Y, 0);
+  sourceGroup.add(pedestal, column, body, chimney, barrel, ring, aperture);
+  carrier(LAMP_X, 0.1, sourceGroup);
+})();
+apparatusRoot.add(sourceGroup);
+lampGlowLight.position.set(LAMP_X + 0.15, BENCH_TOP + BEAM_Y + 0.02, 0);
+
+// glowing slit slivers share one tintable material (recolored with λ)
+const slitGlowMat = new THREE.MeshBasicMaterial({ color: 0xfff2c8 });
+
+// -- slit plate builder: an iron plate assembled from segment boxes so the
+//    slits are true gaps; luminous slivers sit in the gaps. For the double
+//    slit the two side segments and the center segment are rescaled by
+//    layoutOptics() as d changes. --
+const PLATE_H = 0.46, PLATE_T = 0.022, PLATE_HALF_W = 0.28;
+const SLIT_GAP = 0.02;             // visual gap width (symbolic — real width
+                                   // a lives only in the physics)
+function plateSegment(){
+  // unit-depth box, scaled along z to the needed width
+  const m = new THREE.Mesh(new THREE.BoxGeometry(PLATE_T, PLATE_H, 1), matIron);
+  m.castShadow = true;
+  return m;
+}
+function slitSliver(){
+  const m = new THREE.Mesh(new THREE.BoxGeometry(PLATE_T + 0.008, 0.30, SLIT_GAP * 0.85), slitGlowMat);
+  return m;
+}
+
+// single (collimating) slit at SS_X — one central gap
+const ssGroup = new THREE.Group();
+(function(){
+  carrier(SS_X, BEAM_Y - PLATE_H/2 + 0.02, ssGroup);
+  const g = SLIT_GAP * 0.6;
+  for (const sgn of [-1, 1]){
+    const seg = plateSegment();
+    const wSeg = PLATE_HALF_W - g/2;
+    seg.scale.z = wSeg;
+    seg.position.set(SS_X, BEAM_Y, sgn * (g/2 + wSeg/2));
+    ssGroup.add(seg);
+  }
+  const sliver = slitSliver();
+  sliver.scale.z = 0.6;
+  sliver.position.set(SS_X, BEAM_Y, 0);
+  ssGroup.add(sliver);
+  // brass top rail tying the plate halves together
+  const cap = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.03, PLATE_HALF_W*2 + 0.04), matBrass);
+  cap.position.set(SS_X, BEAM_Y + PLATE_H/2 + 0.015, 0);
+  ssGroup.add(cap);
+})();
+apparatusRoot.add(ssGroup);
+
+// double slit at DS_X — three segments + two luminous slivers, laid out by d
+const dsGroup = new THREE.Group();
+const dsSegL = plateSegment(), dsSegC = plateSegment(), dsSegR = plateSegment();
+const dsGlowA = slitSliver(), dsGlowB = slitSliver();
+(function(){
+  carrier(DS_X, BEAM_Y - PLATE_H/2 + 0.02, dsGroup);
+  dsGroup.add(dsSegL, dsSegC, dsSegR, dsGlowA, dsGlowB);
+  const cap = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.03, PLATE_HALF_W*2 + 0.04), matBrass);
+  cap.position.set(DS_X, BEAM_Y + PLATE_H/2 + 0.015, 0);
+  dsGroup.add(cap);
+})();
+apparatusRoot.add(dsGroup);
+
+// -- observation screen: white board in a dark-wood frame on easel posts.
+//    The pattern is a live CanvasTexture — the same physics that drives the
+//    diagnostics panel is painted straight onto the 3D screen. --
+const screenGroup = new THREE.Group();
+const screenCanvas = document.createElement('canvas');
+screenCanvas.width = 1024; screenCanvas.height = 512;
+const screenCtx = screenCanvas.getContext('2d');
+const screenTex = new THREE.CanvasTexture(screenCanvas);
+screenTex.encoding = THREE.sRGBEncoding;
+screenTex.anisotropy = 8;
+let screenDirty = true;
+const probeMarker = new THREE.Mesh(
+  new THREE.BoxGeometry(0.008, 0.82, 0.016),
+  new THREE.MeshBasicMaterial({ color: 0xfbbf24 })
+);
+const probeAnchor = new THREE.Object3D();
+(function(){
+  const board = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.9, BOARD_HALF*2 + 0.06),
+    new THREE.MeshStandardMaterial({ color: 0x2a2f36, roughness: 0.85 }));
+  board.position.set(0.03, 0.5, 0);
+  board.castShadow = true;
+  const pattern = new THREE.Mesh(new THREE.PlaneGeometry(BOARD_HALF*2, 0.8),
+    new THREE.MeshBasicMaterial({ map: screenTex }));
+  pattern.rotation.y = -Math.PI/2;                 // face −X, toward the slits
+  pattern.position.set(0.001, 0.5, 0);
+  // frame
+  const fT = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.05, BOARD_HALF*2 + 0.12), matDarkWood);
+  fT.position.set(0.03, 0.975, 0);
+  const fB = fT.clone(); fB.position.y = 0.025;
+  const fL = new THREE.Mesh(new THREE.BoxGeometry(0.07, 1.0, 0.05), matDarkWood);
+  fL.position.set(0.03, 0.5, -(BOARD_HALF + 0.055));
+  const fR = fL.clone(); fR.position.z = BOARD_HALF + 0.055;
+  // easel posts + feet
+  for (const sz of [-1, 1]){
+    const post = new THREE.Mesh(new THREE.BoxGeometry(0.05, 1.02, 0.05), matDarkWood);
+    post.position.set(0.03, 0.51, sz*(BOARD_HALF + 0.055));
+    post.castShadow = true;
+    const foot = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.04, 0.08), matDarkWood);
+    foot.position.set(0.03, 0.02, sz*(BOARD_HALF + 0.055));
+    screenGroup.add(post, foot);
+  }
+  probeMarker.position.set(-0.006, 0.5, 0);
+  probeAnchor.position.set(-0.03, 0.96, 0);
+  screenGroup.add(board, pattern, fT, fB, fL, fR, probeMarker, probeAnchor);
+})();
+screenGroup.position.set(layout.scrX, 0, 0);
+apparatusRoot.add(screenGroup);
+
+/* ===========================================================================
+   LIGHT — photon pulses from the lamp, Huygens wavefront crests (wave mode),
+   ballistic corpuscles (particle mode), and the probe's two-ray construction.
+   =========================================================================== */
+
+// soft radial sprite shared by photons, corpuscles and dust motes
+const glowTex = (function(){
+  const c = document.createElement('canvas');
+  c.width = c.height = 64;
+  const g = c.getContext('2d');
+  const grad = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  grad.addColorStop(0, 'rgba(255,255,255,1)');
+  grad.addColorStop(0.35, 'rgba(255,255,255,0.55)');
+  grad.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 64, 64);
+  return new THREE.CanvasTexture(c);
+})();
+
+const sprOut = new THREE.SpriteMaterial({
+  map: glowTex, color: 0xffffff, transparent: true, opacity: 0.95,
+  blending: THREE.AdditiveBlending, depthWrite: false
+});
+const beamCoreMat = new THREE.MeshBasicMaterial({
+  color: 0xffffff, transparent: true, opacity: 0.85,
+  blending: THREE.AdditiveBlending, depthWrite: false
+});
+const beamGlowMat = new THREE.MeshBasicMaterial({
+  color: 0xffffff, transparent: true, opacity: 0.16,
+  blending: THREE.AdditiveBlending, depthWrite: false
+});
+
+// luminous beam along +X at BEAM_Y with photon-pulse sprites riding it
+function makeSegment(x0, x1){
+  const grp = new THREE.Group();
+  const len = x1 - x0;
+  const core = new THREE.Mesh(new THREE.CylinderGeometry(0.0035, 0.0035, len, 8, 1, true), beamCoreMat);
+  core.rotation.z = -Math.PI/2;
+  core.position.set((x0 + x1)/2, BEAM_Y, 0);
+  const glow = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, len, 8, 1, true), beamGlowMat);
+  glow.rotation.z = -Math.PI/2;
+  glow.position.copy(core.position);
+  grp.add(core, glow);
+  const sprites = [];
+  for (let i = 0; i < 3; i++){
+    const s = new THREE.Sprite(sprOut);
+    s.scale.set(0.05, 0.05, 1);
+    grp.add(s);
+    sprites.push(s);
+  }
+  grp.userData = { x0: x0, x1: x1, sprites: sprites, off: Math.random() };
+  apparatusRoot.add(grp);
+  return grp;
+}
+const segSrc = makeSegment(LAMP_X + 0.285, SS_X - 0.02);
+
+// drifting dust motes catch the light and give the room depth
+const dustGroup = new THREE.Group();
+const dustMat = new THREE.SpriteMaterial({
+  map: glowTex, color: 0xfff4dd, transparent: true, opacity: 0.10,
+  blending: THREE.AdditiveBlending, depthWrite: false
+});
+(function(){
+  for (let i = 0; i < 64; i++){
+    const s = new THREE.Sprite(dustMat);
+    const sc = 0.01 + Math.random()*0.02;
+    s.scale.set(sc, sc, 1);
+    s.position.set((Math.random()-0.5)*7, 0.4 + Math.random()*3.2, (Math.random()-0.5)*5);
+    s.userData = { p: Math.random()*Math.PI*2, v: 0.1 + Math.random()*0.25, y0: s.position.y };
+    dustGroup.add(s);
+  }
+  scene.add(dustGroup);
+})();
+
+/* ---- Huygens wavefronts (wave mode) ----
+   Expanding semicircular crests in the horizontal plane at beam height:
+   one emitter at the single slit (the cylindrical wave that feeds the pair)
+   and one at each double slit. Crest spacing is state.wl3D — a symbolic
+   wavelength tied to the λ slider, thousands of times the true value. */
+const NARC = 16;                   // crests per emitter
+const WAVE_SPEED = 0.5;            // crest expansion speed, world units/s
+const arcsGroup = new THREE.Group();
+const arcs = [];                   // { line, mat, em: 0 source slit / 1,2 double slits, k }
+(function(){
+  const pts = [];
+  const PHI = 1.32;                // arc half-angle around +X
+  for (let i = 0; i <= 48; i++){
+    const phi = -PHI + (2*PHI) * i / 48;
+    pts.push(new THREE.Vector3(Math.cos(phi), 0, Math.sin(phi)));
+  }
+  const arcGeom = new THREE.BufferGeometry().setFromPoints(pts);
+  for (let em = 0; em < 3; em++){
+    for (let k = 0; k < NARC; k++){
+      const mat = new THREE.LineBasicMaterial({
+        color: 0xffffff, transparent: true, opacity: 0,
+        blending: THREE.AdditiveBlending, depthWrite: false
+      });
+      const line = new THREE.Line(arcGeom, mat);
+      line.visible = false;
+      arcsGroup.add(line);
+      arcs.push({ line: line, mat: mat, em: em, k: k });
+    }
+  }
+  arcsGroup.visible = false;
+  apparatusRoot.add(arcsGroup);
+})();
+
+/* ---- corpuscle spray (particle mode) ----
+   Newton's picture: light as ballistic grains flying straight out of each
+   slit. Purely symbolic — the honest particle-mode screen pattern is still
+   computed by particleI(). */
+const particlesGroup = new THREE.Group();
+const partMat = new THREE.SpriteMaterial({
+  map: glowTex, color: 0xffffff, transparent: true, opacity: 0.9,
+  blending: THREE.AdditiveBlending, depthWrite: false
+});
+const particles = [];
+function gaussish(){
+  // cheap bell-shaped deviate for the fan half-angle
+  return (Math.random() + Math.random() + Math.random() - 1.5) * 0.16;
+}
+function respawnParticle(p, scatter){
+  const phi = Math.max(-0.4, Math.min(0.4, gaussish()));
+  p.dirX = Math.cos(phi);
+  p.dirZ = Math.sin(phi);
+  p.spd = 1.3 + Math.random()*0.6;
+  p.spr.position.set(
+    DS_X + 0.02,
+    BEAM_Y + (Math.random()-0.5)*0.08,
+    (p.slit === 0 ? layout.c : -layout.c)
+  );
+  if (scatter){
+    // pre-scatter along the flight path so the fan is full at t = 0
+    const trav = Math.random() * (layout.scrX - DS_X - 0.1);
+    p.spr.position.x += trav;
+    p.spr.position.z += p.dirZ / p.dirX * trav;
+  }
+}
+(function(){
+  for (let i = 0; i < 46; i++){
+    const s = new THREE.Sprite(partMat);
+    const sc = 0.028 + Math.random()*0.02;
+    s.scale.set(sc, sc, 1);
+    const p = { spr: s, slit: i % 2, dirX: 1, dirZ: 0, spd: 1.5 };
+    respawnParticle(p, true);
+    particles.push(p);
+    particlesGroup.add(s);
+  }
+  particlesGroup.visible = false;
+  apparatusRoot.add(particlesGroup);
+})();
+
+/* ---- probe rays: the classic two-path construction r1, r2 from the slits
+        to the point P on the screen ---- */
+const rayMat = new THREE.LineDashedMaterial({
+  color: 0xfbbf24, transparent: true, opacity: 0.9,
+  dashSize: 0.06, gapSize: 0.04
+});
+function makeRay(){
+  const geom = new THREE.BufferGeometry();
+  geom.setAttribute('position', new THREE.BufferAttribute(new Float32Array(6), 3));
+  const line = new THREE.Line(geom, rayMat);
+  apparatusRoot.add(line);
+  return line;
+}
+const rayA = makeRay();   // from the slit at +c
+const rayB = makeRay();   // from the slit at −c
+
+/* ---- geometry that tracks the sliders ---- */
+function layoutOptics(){
+  // symbolic slit half-separation: d ∈ [20, 150] µm → s3D ∈ [0.14, 0.44]
+  const s3D = 0.14 + 0.30 * (state.d - 20) / 130;
+  const c = s3D / 2;
+  layout.c = c;
+  const sideW = PLATE_HALF_W - c - SLIT_GAP/2;
+  const centerW = 2*c - SLIT_GAP;
+  dsSegL.scale.z = sideW;
+  dsSegL.position.set(DS_X, BEAM_Y, -(c + SLIT_GAP/2 + sideW/2));
+  dsSegR.scale.z = sideW;
+  dsSegR.position.set(DS_X, BEAM_Y,  (c + SLIT_GAP/2 + sideW/2));
+  dsSegC.scale.z = centerW;
+  dsSegC.position.set(DS_X, BEAM_Y, 0);
+  dsGlowA.position.set(DS_X, BEAM_Y,  c);
+  dsGlowB.position.set(DS_X, BEAM_Y, -c);
+  layout.scrX = screenXFor(state.Lscr);
+  screenGroup.position.x = layout.scrX;
+}
+
+/* ---- λ drives every luminous material and the symbolic crest spacing ---- */
+function updateBeamColor(){
+  const rgb = wavelengthToRGB(state.lam);
+  const col = new THREE.Color(rgb.r/255, rgb.g/255, rgb.b/255);
+  const white = new THREE.Color(0xffffff);
+  beamCoreMat.color.copy(col).lerp(white, 0.55);
+  beamGlowMat.color.copy(col);
+  sprOut.color.copy(col).lerp(white, 0.35);
+  slitGlowMat.color.copy(col).lerp(white, 0.35);
+  apertureMat.color.copy(col).lerp(white, 0.5);
+  lampGlowLight.color.copy(col).lerp(white, 0.35);
+  partMat.color.copy(col).lerp(white, 0.3);
+  for (const a of arcs) a.mat.color.copy(col).lerp(white, 0.15);
+  // 400 nm → 0.16, 700 nm → 0.28: the λ slider visibly stretches both the
+  // 3D crest spacing and (through the physics) the fringe spacing together
+  state.wl3D = 0.16 + (state.lam - 400) / 300 * 0.12;
+  screenDirty = true;
+}
+
+/* ---- HTML labels projected from 3D anchors ---- */
+function makeLabel(text, cls){
+  const el = document.createElement('div');
+  el.className = 'lbl3d' + (cls ? ' ' + cls : '');
+  el.textContent = text;
+  labelsRoot.appendChild(el);
+  return el;
+}
+function anchorAt(parent, x, y, z){
+  const o = new THREE.Object3D();
+  o.position.set(x, y, z);
+  parent.add(o);
+  return o;
+}
+const labels = [
+  { a: anchorAt(apparatusRoot, LAMP_X, BEAM_Y + 0.40, 0), el: makeLabel('Source', 'source') },
+  { a: anchorAt(apparatusRoot, SS_X, BEAM_Y + 0.44, 0),   el: makeLabel('Single slit', '') },
+  { a: anchorAt(apparatusRoot, DS_X, BEAM_Y + 0.44, 0),   el: makeLabel('Double slit', 'accent') },
+  { a: anchorAt(screenGroup, 0.03, 1.12, 0),              el: makeLabel('Screen', 'det') },
+  { a: probeAnchor,                                       el: makeLabel('P', 'accent') },
+  { a: anchorAt(apparatusRoot, -2.24, 0.16, 0.3),         el: makeLabel('Optical rail', 'faint') }
+];
+const _v = new THREE.Vector3();
+const _w = new THREE.Vector3();
+const _m = new THREE.Matrix4();
+function updateLabels(){
+  camera.updateMatrixWorld();
+  _m.copy(camera.matrixWorld).invert();
+  for (const L of labels){
+    L.a.getWorldPosition(_v);
+    _w.copy(_v).applyMatrix4(_m);
+    if (_w.z > -0.05){ L.el.style.visibility = 'hidden'; continue; }
+    _v.project(camera);
+    const x = Math.round((_v.x * 0.5 + 0.5) * W);
+    const y = Math.round((0.5 - _v.y * 0.5) * H);
+    if (x < -60 || x > W + 60 || y < -30 || y > H + 30){ L.el.style.visibility = 'hidden'; continue; }
+    L.el.style.visibility = 'visible';
+    L.el.style.transform = 'translate3d(' + x + 'px,' + y + 'px,0) translate(-50%, -130%)';
+  }
+}
+
+/* ---- hand-rolled orbit controls, camera clamped inside the room ---- */
+const orbit = { az: 0.9, pol: 1.02, dist: 6.4, target: new THREE.Vector3(0, 1.15, 0) };
+function applyCamera(){
+  const sp = Math.sin(orbit.pol), cp = Math.cos(orbit.pol);
+  const sa = Math.sin(orbit.az),  ca = Math.cos(orbit.az);
+  let x = orbit.target.x + orbit.dist * sp * sa;
+  let y = orbit.target.y + orbit.dist * cp;
+  let z = orbit.target.z + orbit.dist * sp * ca;
+  x = Math.max(-ROOM_X + 0.4, Math.min(ROOM_X - 0.4, x));
+  y = Math.max(0.25, Math.min(ROOM_H - 0.25, y));
+  z = Math.max(-ROOM_Z + 0.4, Math.min(ROOM_Z - 0.4, z));
+  camera.position.set(x, y, z);
+  camera.lookAt(orbit.target);
+}
+let dragging = false, px = 0, py = 0, touchD = 0;
+canvas.addEventListener('mousedown', function(e){ dragging = true; px = e.clientX; py = e.clientY; });
+window.addEventListener('mousemove', function(e){
+  if (!dragging) return;
+  orbit.az  -= (e.clientX - px) * 0.005;
+  orbit.pol -= (e.clientY - py) * 0.005;
+  orbit.pol = Math.max(0.18, Math.min(1.45, orbit.pol));
+  px = e.clientX; py = e.clientY;
+});
+window.addEventListener('mouseup', function(){ dragging = false; });
+canvas.addEventListener('wheel', function(e){
+  e.preventDefault();
+  orbit.dist *= (1 + Math.sign(e.deltaY) * 0.08);
+  orbit.dist = Math.max(2.6, Math.min(10.5, orbit.dist));
+}, { passive: false });
+canvas.addEventListener('touchstart', function(e){
+  if (e.touches.length === 1){
+    dragging = true; px = e.touches[0].clientX; py = e.touches[0].clientY;
+  } else if (e.touches.length === 2){
+    dragging = false;
+    touchD = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
+  }
+}, { passive: true });
+canvas.addEventListener('touchmove', function(e){
+  if (e.touches.length === 1 && dragging){
+    orbit.az  -= (e.touches[0].clientX - px) * 0.006;
+    orbit.pol -= (e.touches[0].clientY - py) * 0.006;
+    orbit.pol = Math.max(0.18, Math.min(1.45, orbit.pol));
+    px = e.touches[0].clientX; py = e.touches[0].clientY;
+  } else if (e.touches.length === 2){
+    const dNow = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
+    if (touchD > 0){
+      orbit.dist *= touchD / dNow;
+      orbit.dist = Math.max(2.6, Math.min(10.5, orbit.dist));
+    }
+    touchD = dNow;
+  }
+  e.preventDefault();
+}, { passive: false });
+canvas.addEventListener('touchend', function(){ dragging = false; touchD = 0; });
+
+/* ---- sizing ---- */
+function resize(){
+  const area = document.getElementById('canvas-area');
+  W = area.clientWidth; H = area.clientHeight;
+  renderer.setSize(W, H, false);
+  camera.aspect = W / H;
+  camera.updateProjectionMatrix();
+  dpr = Math.min(window.devicePixelRatio || 1, 2);
+  detW = detC.clientWidth;  detH = detC.clientHeight;
+  detC.width = Math.round(detW * dpr);  detC.height = Math.round(detH * dpr);
+  plotW = plotC.clientWidth; plotH = plotC.clientHeight;
+  plotC.width = Math.round(plotW * dpr); plotC.height = Math.round(plotH * dpr);
+  plotX.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+window.addEventListener('resize', resize);
+
+/* ===========================================================================
+   2D RENDERING — the live screen texture, the magnified detail strip, and
+   the intensity profile. All three call the same patternI() physics.
+   =========================================================================== */
+
+/* Canvas u ∈ [0,1] maps to screen position y ∈ [−22, +22] mm — and, because
+   the pattern plane faces −X with local +x → world +z, to board coordinate
+   z ∈ [−BOARD_HALF, +BOARD_HALF]. Same sign convention as the probe. */
+function drawScreenTexture(){
+  const w = screenCanvas.width, h = screenCanvas.height;
+  const g = screenCtx;
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  g.fillStyle = '#07090c';
+  g.fillRect(0, 0, w, h);
+  const rgb = wavelengthToRGB(state.lam);
+  const bandTop = 70, bandBot = 400;
+  for (let x = 0; x < w; x++){
+    const y_mm = (x/(w-1) - 0.5) * (2 * YMAX_MM);
+    const I = patternI(y_mm * 1e-3);
+    const v = Math.pow(I, 0.85);
+    g.fillStyle = 'rgb(' + Math.round(rgb.r*v) + ',' + Math.round(rgb.g*v) + ',' + Math.round(rgb.b*v) + ')';
+    g.fillRect(x, bandTop, 1, bandBot - bandTop);
+  }
+  // soft vertical falloff at the band edges (finite slit height)
+  let gr = g.createLinearGradient(0, bandTop, 0, bandTop + 70);
+  gr.addColorStop(0, 'rgba(7,9,12,1)');
+  gr.addColorStop(1, 'rgba(7,9,12,0)');
+  g.fillStyle = gr;
+  g.fillRect(0, bandTop, w, 70);
+  gr = g.createLinearGradient(0, bandBot - 70, 0, bandBot);
+  gr.addColorStop(0, 'rgba(7,9,12,0)');
+  gr.addColorStop(1, 'rgba(7,9,12,1)');
+  g.fillStyle = gr;
+  g.fillRect(0, bandBot - 70, w, 70);
+  // millimeter ruler along the bottom — the true scale of the pattern
+  const ry = 452;
+  g.strokeStyle = 'rgba(216,210,196,0.75)';
+  g.fillStyle = 'rgba(216,210,196,0.85)';
+  g.lineWidth = 2;
+  g.beginPath(); g.moveTo(10, ry); g.lineTo(w - 10, ry); g.stroke();
+  g.font = '600 22px "JetBrains Mono", monospace';
+  g.textAlign = 'center';
+  for (let mm = -YMAX_MM; mm <= YMAX_MM; mm++){
+    const x = ((mm / (2*YMAX_MM)) + 0.5) * (w - 1);
+    const major = (mm % 5 === 0);
+    g.lineWidth = major ? 2 : 1;
+    g.beginPath();
+    g.moveTo(x, ry);
+    g.lineTo(x, ry - (major ? 18 : 9));
+    g.stroke();
+    if (mm % 10 === 0){
+      g.fillText((mm > 0 ? '+' + mm : '' + mm), x, ry + 28);
+    }
+  }
+  g.textAlign = 'left';
+  g.font = '600 18px "JetBrains Mono", monospace';
+  g.fillText('mm', w - 48, ry + 28);
+  screenTex.needsUpdate = true;
+  screenDirty = false;
+}
+
+function roundRectPath(g, x, y, w, h, r){
+  g.beginPath();
+  g.moveTo(x + r, y);
+  g.arcTo(x + w, y, x + w, y + h, r);
+  g.arcTo(x + w, y + h, x, y + h, r);
+  g.arcTo(x, y + h, x, y, r);
+  g.arcTo(x, y, x + w, y, r);
+  g.closePath();
+}
+
+/* magnified detail: the central ±11 mm of the screen at twice the scale */
+function drawDetectorPattern(){
+  const w = detW, h = detH;
+  detX.setTransform(dpr, 0, 0, dpr, 0, 0);
+  detX.clearRect(0, 0, w, h);
+  detX.fillStyle = '#04070b';
+  detX.fillRect(0, 0, w, h);
+  detX.save();
+  roundRectPath(detX, 3, 3, w - 6, h - 6, 10);
+  detX.clip();
+  const rgb = wavelengthToRGB(state.lam);
+  for (let x = 0; x < w; x++){
+    const y_mm = ((x - w/2) / w) * (2 * DET_SPAN_MM);
+    const I = patternI(y_mm * 1e-3);
+    const v = Math.pow(I, 0.85);
+    detX.fillStyle = 'rgb(' + Math.round(rgb.r*v) + ',' + Math.round(rgb.g*v) + ',' + Math.round(rgb.b*v) + ')';
+    detX.fillRect(x, 6, 1, h - 12);
+  }
+  // vertical vignette so the strip reads as a lit band on the screen
+  let gr = detX.createLinearGradient(0, 0, 0, 30);
+  gr.addColorStop(0, 'rgba(4,7,11,0.95)');
+  gr.addColorStop(1, 'rgba(4,7,11,0)');
+  detX.fillStyle = gr;
+  detX.fillRect(0, 0, w, 30);
+  gr = detX.createLinearGradient(0, h - 30, 0, h);
+  gr.addColorStop(0, 'rgba(4,7,11,0)');
+  gr.addColorStop(1, 'rgba(4,7,11,0.95)');
+  detX.fillStyle = gr;
+  detX.fillRect(0, h - 30, w, 30);
+  // reticle + millimeter ticks along the mid axis
+  const midY = h/2;
+  detX.strokeStyle = 'rgba(255,255,255,0.4)';
+  detX.lineWidth = 1;
+  detX.beginPath(); detX.moveTo(w/2, 6); detX.lineTo(w/2, h - 6); detX.stroke();
+  detX.strokeStyle = 'rgba(255,255,255,0.22)';
+  detX.beginPath(); detX.moveTo(4, midY); detX.lineTo(w - 4, midY); detX.stroke();
+  detX.fillStyle = 'rgba(255,255,255,0.6)';
+  detX.font = '600 8px "JetBrains Mono", monospace';
+  detX.textAlign = 'center';
+  for (let mm = -10; mm <= 10; mm++){
+    const x = w/2 + (mm / (2 * DET_SPAN_MM)) * w;
+    const major = (mm % 5 === 0);
+    detX.strokeStyle = 'rgba(255,255,255,' + (major ? 0.5 : 0.28) + ')';
+    detX.lineWidth = 1;
+    detX.beginPath();
+    detX.moveTo(x, midY - (major ? 5 : 3));
+    detX.lineTo(x, midY + (major ? 5 : 3));
+    detX.stroke();
+    if (major && mm !== 0){
+      detX.fillText((mm > 0 ? '+' + mm : '' + mm), x, midY + 15);
+    }
+  }
+  // yellow dashed probe marker (only while P is inside the magnified span)
+  if (Math.abs(state.probe) <= DET_SPAN_MM){
+    const xP = w/2 + (state.probe / (2 * DET_SPAN_MM)) * w;
+    detX.strokeStyle = 'rgba(251,191,36,0.95)';
+    detX.lineWidth = 1.5;
+    detX.setLineDash([4, 3]);
+    detX.beginPath(); detX.moveTo(xP, 6); detX.lineTo(xP, h - 6); detX.stroke();
+    detX.setLineDash([]);
+  }
+  detX.restore();
+  // readouts
+  detX.font = '700 11px "JetBrains Mono", monospace';
+  detX.textAlign = 'left';
+  detX.lineWidth = 3;
+  detX.strokeStyle = 'rgba(0,0,0,0.7)';
+  const dyTxt = 'Δy = ' + fringeSpacing_mm().toFixed(1) + ' mm';
+  detX.strokeText(dyTxt, 10, 18);
+  detX.fillStyle = 'rgba(226,232,240,0.92)';
+  detX.fillText(dyTxt, 10, 18);
+  detX.textAlign = 'right';
+  const modeTxt = state.mode === 'wave' ? 'fringes' : 'no fringes';
+  detX.strokeText(modeTxt, w - 10, 18);
+  detX.fillStyle = state.mode === 'wave' ? '#60a5fa' : '#f87171';
+  detX.fillText(modeTxt, w - 10, 18);
+  detX.textAlign = 'left';
+}
+
+/* intensity profile I(y) across the full ±22 mm, normalized to 4I₀ */
+function drawPlot(){
+  const w = plotW, h = plotH;
+  plotX.clearRect(0, 0, w, h);
+  plotX.fillStyle = 'rgba(0,0,0,0.35)';
+  plotX.fillRect(0, 0, w, h);
+  const y0 = h - 12, top = 10;
+  function yFor(I){ return y0 - I * (y0 - top); }
+  function xFor(mm){ return ((mm + YMAX_MM) / (2 * YMAX_MM)) * w; }
+  plotX.font = '600 8px "JetBrains Mono", monospace';
+  plotX.textAlign = 'left';
+  // 2I₀ gridline — the incoherent level — and the 4I₀ top tick
+  plotX.strokeStyle = 'rgba(148,163,184,0.4)';
+  plotX.lineWidth = 1;
+  plotX.setLineDash([3, 3]);
+  plotX.beginPath(); plotX.moveTo(0, yFor(0.5)); plotX.lineTo(w, yFor(0.5)); plotX.stroke();
+  plotX.setLineDash([]);
+  plotX.beginPath(); plotX.moveTo(0, yFor(1)); plotX.lineTo(6, yFor(1)); plotX.stroke();
+  plotX.fillStyle = 'rgba(148,163,184,0.85)';
+  plotX.fillText('4I₀', 8, yFor(1) + 3);
+  plotX.fillText('2I₀ — no interference', 8, yFor(0.5) - 3);
+  // baseline
+  plotX.strokeStyle = 'rgba(148,163,184,0.5)';
+  plotX.beginPath(); plotX.moveTo(0, y0); plotX.lineTo(w, y0); plotX.stroke();
+  const N = 240;
+  // dashed red particle reference — always shown
+  plotX.strokeStyle = 'rgba(248,113,113,0.65)';
+  plotX.lineWidth = 1.2;
+  plotX.setLineDash([4, 3]);
+  plotX.beginPath();
+  for (let i = 0; i <= N; i++){
+    const mm = -YMAX_MM + (2 * YMAX_MM) * i / N;
+    const y = yFor(particleI(mm * 1e-3));
+    if (i === 0) plotX.moveTo(xFor(mm), y); else plotX.lineTo(xFor(mm), y);
+  }
+  plotX.stroke();
+  plotX.setLineDash([]);
+  // solid curve for the active mode
+  const rgb = wavelengthToRGB(state.lam);
+  plotX.strokeStyle = state.mode === 'wave'
+    ? 'rgb(' + rgb.r + ',' + rgb.g + ',' + rgb.b + ')'
+    : '#f87171';
+  plotX.lineWidth = state.mode === 'wave' ? 2 : 1.8;
+  plotX.beginPath();
+  for (let i = 0; i <= N; i++){
+    const mm = -YMAX_MM + (2 * YMAX_MM) * i / N;
+    const y = yFor(patternI(mm * 1e-3));
+    if (i === 0) plotX.moveTo(xFor(mm), y); else plotX.lineTo(xFor(mm), y);
+  }
+  plotX.stroke();
+  // probe position
+  plotX.strokeStyle = 'rgba(251,191,36,0.9)';
+  plotX.lineWidth = 1;
+  plotX.beginPath(); plotX.moveTo(xFor(state.probe), top - 4); plotX.lineTo(xFor(state.probe), y0); plotX.stroke();
+  // axis labels + mode caption
+  plotX.fillStyle = 'rgba(148,163,184,0.8)';
+  plotX.textAlign = 'left';
+  plotX.fillText('−22 mm', 4, h - 3);
+  plotX.textAlign = 'right';
+  plotX.fillText('+22 mm', w - 4, h - 3);
+  if (state.mode === 'wave'){
+    plotX.fillStyle = '#60a5fa';
+    plotX.fillText('WAVE (actual)', w - 4, 10);
+  } else {
+    plotX.fillStyle = '#f87171';
+    plotX.fillText('PARTICLE (prediction)', w - 4, 10);
+  }
+  plotX.textAlign = 'left';
+}
+
+function formatLength(m){
+  const abs = Math.abs(m);
+  if (abs < 1e-12) return '0 nm';
+  if (abs < 1e-6)  return (m * 1e9).toFixed(1) + ' nm';
+  if (abs < 1e-3)  return (m * 1e6).toFixed(2) + ' µm';
+  if (abs < 1)     return (m * 1e3).toFixed(2) + ' mm';
+  return m.toFixed(3) + ' m';
+}
+
+/* ===========================================================================
+   ANIMATION LOOP
+   =========================================================================== */
+function update3D(dt){
+  // photon pulses riding the lamp → single-slit beam
+  const ud = segSrc.userData;
+  for (let i = 0; i < ud.sprites.length; i++){
+    const t = ((state.phase * 0.6 + ud.off + i/3) % 1 + 1) % 1;
+    ud.sprites[i].position.set(ud.x0 + (ud.x1 - ud.x0) * t, BEAM_Y, 0);
+  }
+  // Huygens crests (wave mode)
+  if (state.mode === 'wave'){
+    arcsGroup.visible = true;
+    const span = NARC * state.wl3D;
+    for (const a of arcs){
+      let ex, ez, R, base;
+      if (a.em === 0){ ex = SS_X + 0.012; ez = 0; R = DS_X - SS_X - 0.03; base = 0.32; }
+      else if (a.em === 1){ ex = DS_X + 0.012; ez = layout.c; R = layout.scrX - DS_X - 0.05; base = 0.5; }
+      else { ex = DS_X + 0.012; ez = -layout.c; R = layout.scrX - DS_X - 0.05; base = 0.5; }
+      const r = ((state.wavePhase + a.k * state.wl3D) % span + span) % span;
+      if (r > R || r < 0.02){ a.line.visible = false; continue; }
+      a.line.visible = true;
+      a.line.position.set(ex, BEAM_Y, ez);
+      a.line.scale.set(r, 1, r);
+      a.mat.opacity = Math.pow(1 - r / R, 1.15) * base;
+    }
+  } else {
+    arcsGroup.visible = false;
+  }
+  // corpuscle spray (particle mode)
+  if (state.mode === 'particle'){
+    particlesGroup.visible = true;
+    if (state.playing){
+      for (const p of particles){
+        p.spr.position.x += p.dirX * p.spd * dt;
+        p.spr.position.z += p.dirZ * p.spd * dt;
+        if (p.spr.position.x > layout.scrX - 0.03 || Math.abs(p.spr.position.z) > 1.1){
+          respawnParticle(p, false);
+        }
+      }
+    }
+  } else {
+    particlesGroup.visible = false;
+  }
+  // probe: marker on the board + rays r1, r2 from the slits
+  const zP = (state.probe / YMAX_MM) * BOARD_HALF;
+  probeMarker.position.z = zP;
+  probeAnchor.position.z = zP;
+  const xEnd = layout.scrX - 0.035;
+  const posA = rayA.geometry.attributes.position;
+  posA.setXYZ(0, DS_X + 0.012, BEAM_Y,  layout.c);
+  posA.setXYZ(1, xEnd, BEAM_Y, zP);
+  posA.needsUpdate = true;
+  rayA.geometry.computeBoundingSphere();
+  rayA.computeLineDistances();
+  const posB = rayB.geometry.attributes.position;
+  posB.setXYZ(0, DS_X + 0.012, BEAM_Y, -layout.c);
+  posB.setXYZ(1, xEnd, BEAM_Y, zP);
+  posB.needsUpdate = true;
+  rayB.geometry.computeBoundingSphere();
+  rayB.computeLineDistances();
+  // dust drift
+  for (const s of dustGroup.children){
+    const u = s.userData;
+    u.p += u.v * dt * 0.5;
+    s.position.x += Math.sin(u.p) * 0.0009;
+    s.position.y = u.y0 + Math.sin(u.p * 0.7) * 0.05;
+  }
+  applyCamera();
+  updateLabels();
+  renderer.render(scene, camera);
+}
+
+const elChip   = document.getElementById('probeChip');
+const elLgDy   = document.getElementById('lgDy');
+const elSDy    = document.getElementById('sDy');
+const elSDelta = document.getElementById('sDelta');
+const elSOrder = document.getElementById('sOrder');
+const elSIp    = document.getElementById('sIp');
+
+let lastT = 0;
+function animate(now){
+  const t = now * 0.001;
+  let dt = t - lastT;
+  lastT = t;
+  if (dt > 0.05) dt = 0.05;
+  if (dt < 0) dt = 0;
+  if (state.playing){
+    state.phase += dt;
+    state.wavePhase += dt * WAVE_SPEED;
+  }
+  update3D(dt);
+  if (screenDirty) drawScreenTexture();
+  drawDetectorPattern();
+  drawPlot();
+  const yP_m = state.probe * 1e-3;
+  const dl = pathDiff(yP_m);
+  const mOrder = dl / (state.lam * 1e-9);
+  elChip.textContent = 'P ' + (state.probe >= 0 ? '+' : '−') + Math.abs(state.probe).toFixed(1) +
+                       ' mm · Δ = ' + mOrder.toFixed(3) + ' λ';
+  elLgDy.textContent = 'Δy = ' + fringeSpacing_mm().toFixed(1) + ' mm';
+  elSDy.textContent = fringeSpacing_mm().toFixed(2) + ' mm';
+  elSDelta.textContent = formatLength(dl);
+  elSOrder.textContent = mOrder.toFixed(3);
+  elSIp.textContent = (patternI(yP_m) * 100).toFixed(1) + '%';
+  requestAnimationFrame(animate);
+}
+
+/* ===========================================================================
+   CONTROLS
+   =========================================================================== */
+function bind(id, key, fmt, onChange){
+  const el = document.getElementById(id);
+  const val = document.getElementById('v' + id.charAt(0).toUpperCase() + id.slice(1));
+  el.addEventListener('input', function(){
+    state[key] = parseFloat(el.value);
+    val.textContent = fmt(state[key]);
+    if (onChange) onChange();
+  });
+}
+bind('probe', 'probe', function(v){ return (v >= 0 ? '+' : '−') + Math.abs(v).toFixed(1) + ' mm'; }, null);
+bind('d', 'd', function(v){ return v.toFixed(0) + ' µm'; }, function(){ layoutOptics(); screenDirty = true; });
+bind('a', 'a', function(v){ return v.toFixed(1) + ' µm'; }, function(){ screenDirty = true; });
+bind('lam', 'lam', function(v){ return v.toFixed(0) + ' nm'; }, function(){ updateBeamColor(); });
+bind('Lscr', 'Lscr', function(v){ return v.toFixed(2) + ' m'; }, function(){ layoutOptics(); screenDirty = true; });
+
+document.getElementById('resetBtn').addEventListener('click', function(){
+  state.probe = 0;
+  document.getElementById('probe').value = 0;
+  document.getElementById('vProbe').textContent = '+0.0 mm';
+});
+
+const playBtn = document.getElementById('playBtn');
+function updatePlayButton(){
+  if (state.playing){
+    playBtn.textContent = 'Pause';
+    playBtn.classList.remove('paused');
+  } else {
+    playBtn.textContent = 'Play Waves';
+    playBtn.classList.add('paused');
+  }
+}
+playBtn.addEventListener('click', function(){
+  state.playing = !state.playing;
+  updatePlayButton();
+});
+
+function setMode(m){
+  state.mode = m;
+  const bp = document.getElementById('modeParticle');
+  const bw = document.getElementById('modeWave');
+  const banner = document.getElementById('banner');
+  const detMode = document.getElementById('detMode');
+  const lgNote = document.getElementById('lgNote');
+  if (m === 'particle'){
+    bp.classList.add('active');
+    bw.classList.remove('active');
+    banner.className = 'mode-banner particle';
+    banner.textContent = '⚠ PARTICLE PREDICTION';
+    detMode.textContent = 'Particle mode';
+    detMode.style.color = '#f87171';
+    lgNote.textContent = 'corpuscles: intensities add — a smooth band, no fringes';
+  } else {
+    bw.classList.add('active');
+    bp.classList.remove('active');
+    banner.className = 'mode-banner wave';
+    banner.textContent = '✓ WAVE — INTERFERENCE';
+    detMode.textContent = 'Wave mode';
+    detMode.style.color = '#60a5fa';
+    lgNote.textContent = 'amplitudes add — bright bands every λL/d, peaks at 4I₀';
+  }
+  arcsGroup.visible = (m === 'wave');
+  particlesGroup.visible = (m === 'particle');
+  screenDirty = true;
+}
+document.getElementById('modeParticle').addEventListener('click', function(){ setMode('particle'); });
+document.getElementById('modeWave').addEventListener('click', function(){ setMode('wave'); });
+
+const statsToggle = document.getElementById('statsToggle');
+const statsContent = document.getElementById('statsContent');
+statsToggle.addEventListener('click', function(){
+  const open = statsToggle.classList.toggle('open');
+  statsContent.style.display = open ? 'flex' : 'none';
+});
+
+// the tooltip opens on tap as well as hover (flagged in the MM review)
+const infoIcon = document.getElementById('infoIcon');
+const infoTip = document.getElementById('infoTip');
+infoIcon.addEventListener('click', function(e){
+  e.stopPropagation();
+  infoTip.classList.toggle('shown');
+});
+document.addEventListener('click', function(e){
+  if (!e.target.closest('.title-area')) infoTip.classList.remove('shown');
+});
+
+/* ---- boot ---- */
+layoutOptics();
+updateBeamColor();
+resize();
+setMode('particle');
+updatePlayButton();
+requestAnimationFrame(animate);
+})();
+</script>
+</body>
+</html>
